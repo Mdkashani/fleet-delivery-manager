@@ -17,6 +17,8 @@ set code = case when name = 'شعبه اول' then 'branch_1'
                 else code end
 where code is null;
 
+create unique index if not exists branches_code_uidx on public.branches(code);
+
 insert into public.branches(code,name,phone,maps_url,is_active)
 values
  ('branch_1','شعبه اول','1899','https://maps.app.goo.gl/wpAxiBr3NA1zk2yx7?g_st=ac',true),
@@ -24,7 +26,6 @@ values
 on conflict(code) do update
 set name=excluded.name,phone=excluded.phone,maps_url=excluded.maps_url,is_active=true;
 
-create unique index if not exists branches_code_uidx on public.branches(code);
 alter table public.branches add constraint branches_coordinates_pair_check
   check ((latitude is null) = (longitude is null));
 
