@@ -55,7 +55,7 @@ order by b.code;
 
 
 ## ساخت حساب پیک و اتصال به پرونده
-برای هر پیک نیز ابتدا در Authentication → Users یک حساب بسازید. سپس ایمیل را جایگزین کنید و این SQL را اجرا کنید:
+برای هر پیک در Authentication → Users یک حساب با شماره موبایل به قالب بین‌المللی ایران (`+989...`) و رمز عبور بسازید؛ شماره را تأییدشده قرار دهید و Phone provider را در تنظیمات Auth فعال کنید. سپس شماره را در SQL زیر جایگزین کنید:
 
 ```sql
 begin;
@@ -63,12 +63,12 @@ begin;
 update auth.users
 set raw_app_meta_data =
   coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('role','driver')
-where lower(email)=lower('DRIVER_EMAIL');
+where phone='+989XXXXXXXXX';
 
 insert into public.profiles(id,role,full_name,phone,is_active)
-select id,'driver'::public.app_role,'DRIVER_FULL_NAME','DRIVER_PHONE',true
+select id,'driver'::public.app_role,'DRIVER_FULL_NAME','+989XXXXXXXXX',true
 from auth.users
-where lower(email)=lower('DRIVER_EMAIL')
+where phone='+989XXXXXXXXX'
 on conflict(id) do update
 set role='driver'::public.app_role,
     full_name=excluded.full_name,
