@@ -416,11 +416,13 @@ create or replace function public.manager_mark_support_driver_assigned(
 declare v_request public.branch_support_requests%rowtype; declare v_driver uuid;
 begin
  if not public.is_manager() then raise exception 'manager_only'; end if;
- select r,s.driver_id into v_request,v_driver
+ select r into v_request
  from public.branch_support_requests r
  join public.branch_support_request_drivers s on s.request_id=r.id
  where s.id=p_invitation_id and s.status in ('accepted','assigned') for update of s;
  if not found then raise exception 'accepted_support_invitation_required'; end if;
+ select driver_id into v_driver from public.branch_support_request_drivers
+ where id=p_invitation_id and status in ('accepted','assigned');
  if not public.is_branch_manager(v_request.source_branch_id) then raise exception 'source_branch_manager_required'; end if;
  if not exists(
    select 1 from public.assignments a
