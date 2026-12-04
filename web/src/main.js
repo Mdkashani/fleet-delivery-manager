@@ -59,11 +59,12 @@ async function load() {
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
     db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500),
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),\n    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
-    db.from('shifts').select('id,driver_id,vehicle_id,started_at,status').eq('status','active')
+    db.from('shifts').select('id,driver_id,vehicle_id,started_at,status').eq('status','active'),
+    db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100)
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts] = queries.map(q => q.data || []);
+  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements] = queries.map(q => q.data || []);
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -117,10 +118,18 @@ function alertsView() {
   return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],state.alerts.map(a=>'<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{}))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('')+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>'))+'</div>';
 }
 function earningsView() {
-  const fare=state.earnings.reduce((n,e)=>n+Number(e.final_amount_toman||0),0), tips=state.earnings.reduce((n,e)=>n+Number(e.tip_toman||0),0);
-  const completed=state.jobs.filter(a=>a.status==='completed');
-  const byId=new Map(state.earnings.map(e=>[e.assignment_id,e]));
-  return '<div class="stats">'+stat('مجموع کرایه',money(fare))+stat('مجموع انعام',money(tips))+stat('جمع دریافتی',money(fare+tips))+'</div><div class="panel"><h2>ثبت کرایه و انعام مأموریت تکمیل‌شده</h2><p>مبلغ کرایه و انعام جداگانه ثبت می‌شوند. هر مأموریت فقط یک رکورد مالی دارد و ثبت مجدد همان رکورد را به‌روزرسانی می‌کند.</p>'+(completed.map(a=>{const e=byId.get(a.id);return '<form class="earning-form" data-assignment="'+a.id+'" data-driver="'+a.driver_id+'"><b>'+esc(a.drivers?.full_name||'پیک')+'</b><small>مأموریت '+a.id.slice(0,8)+'</small><label>کرایه مسیر (تومان)<input name="fare" type="number" min="0" step="1000" required value="'+(e?.final_amount_toman??'')+'"></label><label>انعام (تومان)<input name="tip" type="number" min="0" step="1000" value="'+(e?.tip_toman??0)+'"></label><button type="submit">'+(e?'به‌روزرسانی':'ثبت مبالغ')+'</button></form>';}).join('')||'<p class="empty">مأموریت تکمیل‌شده‌ای برای ثبت وجود ندارد.</p>')+'</div><div class="panel"><h2>دفتر مالی</h2>'+table(['پیک','شناسه مأموریت','کرایه','انعام','جمع','تاریخ'],state.earnings.map(e=>'<tr><td>'+esc(state.drivers.find(d=>d.id===e.driver_id)?.full_name||'—')+'</td><td>'+esc(e.assignment_id.slice(0,8))+'</td><td>'+money(e.final_amount_toman)+'</td><td>'+money(e.tip_toman)+'</td><td><b>'+money(Number(e.final_amount_toman||0)+Number(e.tip_toman||0))+'</b></td><td>'+new Date(e.entered_at).toLocaleDateString('fa-IR')+'</td></tr>'))+'</div>';
+  const today=new Date().toISOString().slice(0,10), completed=state.jobs.filter(a=>a.status==='completed'&&(a.completed_at||a.created_at||'').slice(0,10)===today);
+  const byId=new Map(state.earnings.map(e=>[e.assignment_id,e])),groups=new Map();
+  completed.forEach(a=>{const g=groups.get(a.driver_id)||{driver:state.drivers.find(d=>d.id===a.driver_id),jobs:[],fare:0,tips:0,packages:0};const e=byId.get(a.id);g.jobs.push(a);g.fare+=Number(e?.final_amount_toman||0);g.tips+=Number(e?.tip_toman||0);g.packages+=(a.assignment_stops||[]).reduce((n,s)=>n+Number(s.orders?.package_count||0),0);groups.set(a.driver_id,g);});
+  const fare=state.earnings.reduce((n,e)=>n+Number(e.final_amount_toman||0),0),tips=state.earnings.reduce((n,e)=>n+Number(e.tip_toman||0),0);
+  return '<div class="toolbar"><p>زمان معمول محاسبه ۱۸ تا ۱۹ است؛ ثبت نهایی با فرمان مسئول انجام می‌شود.</p>'+button('محاسبه و ثبت تسویه امروز','closeout-today','primary')+'</div><div class="stats">'+stat('کرایه ثبت‌شده',money(fare))+stat('انعام ثبت‌شده',money(tips))+stat('جمع کرایه و انعام',money(fare+tips))+'</div><div class="panel"><h2>کارکرد امروز به تفکیک پیک</h2>'+table(['پیک','مأموریت','توقف','بسته','کرایه','انعام','جمع'],Array.from(groups.values()).map(g=>'<tr><td>'+esc(g.driver?.full_name||'—')+'</td><td>'+num(g.jobs.length)+'</td><td>'+num(g.jobs.reduce((n,a)=>n+(a.assignment_stops||[]).length,0))+'</td><td>'+num(g.packages)+'</td><td>'+money(g.fare)+'</td><td>'+money(g.tips)+'</td><td><b>'+money(g.fare+g.tips)+'</b></td></tr>'))+'</div><div class="panel"><h2>مأموریت‌های تکمیل‌شده امروز</h2>'+table(['پیک','مشتری‌ها','وسیله','بسته','کرایه','انعام'],completed.map(a=>{const e=byId.get(a.id),names=[...new Set((a.assignment_stops||[]).map(s=>s.orders?.customers?.full_name).filter(Boolean))].join('، ');return '<tr><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(names||'—')+'</td><td>'+vehicleLabel(a.vehicles?.vehicle_type)+'</td><td>'+num((a.assignment_stops||[]).reduce((n,s)=>n+Number(s.orders?.package_count||0),0))+'</td><td>'+money(e?.final_amount_toman||0)+'</td><td>'+money(e?.tip_toman||0)+'</td></tr>';}))+'</div><div class="panel"><h2>تسویه‌های ثبت‌شده</h2>'+table(['تاریخ','پیک','مأموریت','توقف','بسته','کرایه','انعام','جمع','زمان ثبت'],state.settlements.map(s=>'<tr><td>'+esc(s.settlement_date)+'</td><td>'+esc(s.drivers?.full_name||'—')+'</td><td>'+num(s.assignment_count)+'</td><td>'+num(s.stop_count)+'</td><td>'+num(s.package_count)+'</td><td>'+money(s.fare_total_toman)+'</td><td>'+money(s.tip_total_toman)+'</td><td><b>'+money(s.total_toman)+'</b></td><td>'+new Date(s.settled_at).toLocaleString('fa-IR')+'</td></tr>'))+'</div>';
+}
+async function closeoutToday() {
+  const date=new Date().toISOString().slice(0,10);
+  if(!confirm('تسویه روز '+date+' ثبت شود؟ صورت‌حساب به‌صورت snapshot نگهداری می‌شود.'))return;
+  const {data,error}=await db.rpc('manager_closeout_day',{p_date:date});
+  if(error){notice('ثبت تسویه انجام نشد: '+error.message,true);return;}
+  await refresh();notice('تسویه ثبت شد؛ تعداد پیک‌های دارای کارکرد: '+num(data));
 }
 
 function vehiclesView() {
@@ -256,6 +265,7 @@ async function action(key) {
   if(key==='new-order')return editOrder();
   if(key.startsWith('edit-order:'))return editOrder(key.split(':')[1]);
   if(key==='new-assignment')return newAssignment();
+  if(key==='closeout-today')return closeoutToday();
   if(key==='new-vehicle')return editVehicle();\n  if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);\n  if(key==='new-rate')return newRate();\n  if(key.startsWith('export-'))return csvExport(key.slice(7));
   if(key.startsWith('show-job:'))return showJob(key.split(':')[1]);
   if(key.startsWith('save-alert:')){try{await saveAlert(key.split(':')[1]);}catch(e){notice(e.message,true);}return;}
@@ -287,6 +297,7 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'daily_settlements'},refresh)
     .subscribe();
 }
 start();
