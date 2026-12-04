@@ -8,7 +8,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 const state = {
   drivers: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
+  locations: [], shifts: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
@@ -58,11 +58,12 @@ async function load() {
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
     db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500),
-    db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),\n    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false})
+    db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),\n    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
+    db.from('shifts').select('id,driver_id,vehicle_id,started_at,status').eq('status','active')
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates] = queries.map(q => q.data || []);
+  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts] = queries.map(q => q.data || []);
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -275,7 +276,8 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'route_earnings'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'route_alerts'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'location_pings'},refresh)
-    .on('postgres_changes'),{event:'*',schema:'public',table:'vehicles'},refresh)\n    .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
+    .on('postgres_changes'),{event:'*',schema:'public',table:'vehicles'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
     .subscribe();
 }
 start();
