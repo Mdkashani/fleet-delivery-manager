@@ -7,7 +7,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
   : null;
 
 const state = {
-  drivers: [], branches: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
+  drivers: [], branches: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
   locations: [], shifts: [], settlements: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
@@ -62,11 +62,13 @@ async function load() {
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
-    db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100)
+    db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
+    db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
+    db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200)
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.branches,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements] = queries.map(q => q.data || []);
+  [state.drivers,state.branches,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -114,7 +116,18 @@ function ordersView() {
 }
 function assignmentsView() {
   const ready=state.orders.filter(o=>o.status==='ready');
-  return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
+  const requestRows=state.supportRequests.map(r=>{
+    const source=state.branches.find(b=>b.id===r.source_branch_id)?.name||'—';
+    const target=state.branches.find(b=>b.id===r.target_branch_id)?.name||'—';
+    const order=state.orders.find(o=>o.id===r.order_id);
+    const invited=state.supportInvites.filter(i=>i.request_id===r.id).map(i=>{
+      const d=state.drivers.find(x=>x.id===i.driver_id);
+      return (d?.full_name||'پیک')+' · '+({invited:'دعوت‌شده',accepted:'پذیرفته',declined:'رد کرده',assigned:'تخصیص‌یافته',expired:'منقضی'}[i.status]||i.status);
+    }).join('، ')||'هنوز پیکی دعوت نشده';
+    const actions=r.status==='pending'?button('تأیید / رد درخواست','review-support:'+r.id):r.status==='approved'?button('دعوت پیک‌های شعبه مقصد','invite-support:'+r.id):'—';
+    return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
+  });
+  return '<div class="toolbar"><p>تخصیص عادی فقط از صف شعبه مسئول انجام می‌شود.</p>'+button('ساخت مأموریت','new-assignment','primary')+button('درخواست پشتیبانی از شعبه دیگر','new-support-request')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>درخواست‌ها و پشتیبانی بین‌شعبه‌ای</h2><p>درخواست تا زمان تأیید مدیر شعبه مقصد قابل دعوت نیست. قبول دعوت نیز تخصیص مأموریت محسوب نمی‌شود.</p>'+table(['سفارش','شعبه درخواست‌دهنده','شعبه مقصد','تعداد پیک','بار','وضعیت','پاسخ پیک‌ها','اقدام'],requestRows)+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
 function alertsView() {
   const q=state.filters.q.trim().toLowerCase();
@@ -285,6 +298,41 @@ async function saveAlert(id) {
   const {error}=await db.from('route_alerts').update({status:next,reviewer_note:note,reviewer_id:user.id,reviewed_at:new Date().toISOString()}).eq('id',id);
   if(error)throw error;await refresh();notice('بررسی هشدار ثبت شد.');
 }
+async function newSupportRequest() {
+  const ready=state.orders.filter(o=>o.status==='ready');
+  if(!ready.length){notice('سفارش آماده‌ای برای درخواست پشتیبانی وجود ندارد.',true);return;}
+  for(const o of ready){if(!o.serving_branch_id){const r=await db.rpc('manager_resolve_order_branch',{p_order_id:o.id});if(r.error){notice('ابتدا مختصات مشتری و شعبه‌ها را تکمیل کنید: '+r.error.message,true);return;}o.serving_branch_id=r.data;}}
+  const orders=ready.map(o=>[o.id,o.order_number+' — '+(o.customers?.full_name||'مشتری')]);
+  const branches=state.branches.map(b=>[b.id,b.name]);
+  formModal('درخواست نیروی کمکی از شعبه دیگر',selectField('سفارش','order_id',orders)+selectField('شعبه مقصد','target_branch_id',branches)+field('تعداد پیک موردنیاز','driver_count','1','number',true,'min="1" max="20"')+selectField('وسیله پیشنهادی','vehicle_type',[['motorcycle','موتور'],['pickup','وانت'],['other','سایر']],'motorcycle')+field('شرح بار و دلیل درخواست','cargo_description','','text',true),
+    async f=>{
+      const order=ready.find(o=>o.id===f.get('order_id'));
+      if(!order)throw Error('سفارش انتخابی معتبر نیست.');
+      if(order.serving_branch_id===f.get('target_branch_id'))throw Error('شعبه مقصد باید با شعبه مسئول سفارش متفاوت باشد.');
+      const count=Number(f.get('driver_count'));if(!Number.isInteger(count)||count<1||count>20)throw Error('تعداد پیک معتبر نیست.');
+      const {error}=await db.rpc('manager_request_branch_support',{p_order_id:order.id,p_target_branch_id:f.get('target_branch_id'),p_driver_count:count,p_cargo_description:f.get('cargo_description').trim(),p_vehicle_type:f.get('vehicle_type')});
+      if(error)throw error;
+    });
+}
+async function reviewSupport(id) {
+  const approve=confirm('درخواست پشتیبانی تأیید شود؟ برای رد درخواست، گزینه لغو را بزنید.');
+  const note=prompt(approve?'یادداشت تأیید (اختیاری)':'علت رد درخواست (اختیاری)')||'';
+  const {error}=await db.rpc('manager_review_branch_support',{p_request_id:id,p_approve:approve,p_note:note});
+  if(error){notice('تصمیم مدیر ثبت نشد: '+error.message,true);return;}
+  await refresh();notice(approve?'درخواست تأیید شد. اکنون اپراتور شعبه درخواست‌دهنده می‌تواند پیک دعوت کند.':'درخواست پشتیبانی رد شد.');
+}
+async function inviteSupport(id) {
+  const r=state.supportRequests.find(x=>x.id===id);if(!r)return;
+  const candidates=state.drivers.filter(d=>d.is_active&&d.home_branch_id===r.target_branch_id&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===r.target_branch_id));
+  if(!candidates.length){notice('در شعبه مقصد پیک حاضر و آزاد وجود ندارد.',true);return;}
+  const options=candidates.map(d=>'<label class="check-row"><input type="checkbox" name="drivers" value="'+d.id+'"><span>'+esc(d.full_name)+' · '+esc(d.phone||'بدون تماس')+'</span></label>').join('');
+  formModal('دعوت پیک‌های شعبه مقصد','<p>فقط پیک‌های حاضر شعبه مقصد نمایش داده می‌شوند. پیک پس از دعوت باید در اپ خود قبول کند.</p><fieldset><legend>انتخاب پیک (حداکثر '+r.requested_driver_count+')</legend>'+options+'</fieldset>',
+    async f=>{
+      const ids=f.getAll('drivers');if(!ids.length)throw Error('حداقل یک پیک انتخاب کنید.');
+      if(ids.length>r.requested_driver_count)throw Error('تعداد دعوت از مقدار درخواست بیشتر است.');
+      const {error}=await db.rpc('manager_invite_support_drivers',{p_request_id:id,p_driver_ids:ids});if(error)throw error;
+    });
+}
 async function action(key) {
   if(key==='new-driver')return editDriver();
   if(key.startsWith('edit-driver:'))return editDriver(key.split(':')[1]);
@@ -293,6 +341,9 @@ async function action(key) {
   if(key==='new-order')return editOrder();
   if(key.startsWith('edit-order:'))return editOrder(key.split(':')[1]);
   if(key==='new-assignment')return newAssignment();
+  if(key==='new-support-request')return newSupportRequest();
+  if(key.startsWith('review-support:'))return reviewSupport(key.split(':')[1]);
+  if(key.startsWith('invite-support:'))return inviteSupport(key.split(':')[1]);
   if(key==='closeout-today')return closeoutToday();
   if(key==='new-vehicle')return editVehicle();
   if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);
@@ -329,6 +380,8 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'daily_settlements'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_requests'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_request_drivers'},refresh)
     .subscribe();
 }
 start();
