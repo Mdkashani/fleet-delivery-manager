@@ -128,9 +128,9 @@ function alertsView() {
   return '<div class="toolbar"><div>'+searchBox('نام مشتری، نشانی یا نام پیک')+'</div></div><div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],alertRows)+'</div><div class="panel"><h2>سوابق مراجعه به مشتریان</h2><p>سوابق از توقف‌های ثبت‌شده مأموریت‌ها استخراج می‌شود و بر اساس نام مشتری، نشانی یا پیک قابل جست‌وجو است.</p>'+table(['زمان مراجعه','پیک','مشتری / سفارش','نشانی مقصد','وسیله','نتیجه'],visitRows)+'</div>';
 }
 
-function localDateString(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+function localDateString(value=new Date()){const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));const x=Object.fromEntries(p.map(v=>[v.type,v.value]));return x.year+'-'+x.month+'-'+x.day;}
 function earningsView() {
-  const today=localDateString(), completed=state.jobs.filter(a=>a.status==='completed'&&(a.completed_at||a.created_at||'').slice(0,10)===today);
+  const today=localDateString(), completed=state.jobs.filter(a=>a.status==='completed'&&localDateString(a.completed_at||a.created_at)===today);
   const byId=new Map(state.earnings.map(e=>[e.assignment_id,e])),groups=new Map();
   completed.forEach(a=>{const g=groups.get(a.driver_id)||{driver:state.drivers.find(d=>d.id===a.driver_id),jobs:[],fare:0,tips:0,packages:0};const e=byId.get(a.id);g.jobs.push(a);g.fare+=Number(e?.final_amount_toman||0);g.tips+=Number(e?.tip_toman||0);g.packages+=(a.assignment_stops||[]).reduce((n,s)=>n+Number(s.orders?.package_count||0),0);groups.set(a.driver_id,g);});
   const fare=state.earnings.reduce((n,e)=>n+Number(e.final_amount_toman||0),0),tips=state.earnings.reduce((n,e)=>n+Number(e.tip_toman||0),0);
