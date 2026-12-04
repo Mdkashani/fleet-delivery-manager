@@ -255,7 +255,8 @@ async function newAssignment() {
       order.serving_branch_id=data;
     }
   }
-  const dispatchBranch=ready[0].serving_branch_id;
+  const branchOrder=[...new Set(ready.map(o=>o.serving_branch_id).filter(Boolean))];
+  const dispatchBranch=branchOrder.find(branchId=>state.drivers.some(d=>d.is_active&&d.home_branch_id===branchId&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===branchId)))||branchOrder[0];
   if(!dispatchBranch){notice('شعبه مسئول سفارش تعیین نشده است.',true);return;}
   const orders=ready.filter(o=>o.serving_branch_id===dispatchBranch);
   const acceptedSupport=state.supportInvites.filter(i=>i.status==='accepted').map(i=>({invite:i,request:state.supportRequests.find(r=>r.id===i.request_id)})).filter(x=>x.request&&x.request.source_branch_id===dispatchBranch&&orders.some(o=>o.id===x.request.order_id));
