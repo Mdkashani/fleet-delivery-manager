@@ -8,7 +8,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 const state = {
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], shifts: [], settlements: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
+  locations: [], shifts: [], settlements: [], tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
@@ -44,7 +44,7 @@ function login() {
   };
 }
 function shell() {
-  $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="vehicles">وسایل نقلیه</button><button data-tab="rates">تعرفه مسیر</button><button data-tab="reports">گزارش‌ها</button><button data-tab="earnings">کرایه و انعام</button></nav><button id="logout">خروج</button></aside><main><header><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div><span class="connection">● اتصال پنل</span></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
+  $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="vehicles">وسایل نقلیه</button><button data-tab="rates">تعرفه مسیر</button><button data-tab="reports">گزارش‌ها</button><button data-tab="earnings">کرایه و انعام</button></nav><button id="logout">خروج</button></aside><main><header><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div><div class="header-actions"><label class="branch-context">شعبه این سیستم<select id="branch-context" aria-label="شعبه عملیاتی"></select></label><span class="connection">● اتصال پنل</span></div></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
   $('#logout').onclick = async () => { await db.auth.signOut(); login(); };
 }
@@ -71,6 +71,11 @@ async function load() {
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
   [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
+  const preferredBranch = state.branches.find(b => b.id === state.activeBranchId)
+    || state.branches.find(b => b.id === localStorage.getItem('fleet-active-branch'))
+    || state.branches.find(b => b.code === 'branch_1')
+    || state.branches[0];
+  state.activeBranchId = preferredBranch?.id || null;
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -198,6 +203,13 @@ function csvExport(kind) {
 function render() {
   const titles={overview:'داشبورد عملیات',drivers:'پیک‌ها',customers:'مشتریان',orders:'سفارش‌ها',assignments:'فراخوان و مأموریت‌ها',routes:'مسیر و هشدار',earnings:'حساب شبانه پیک‌ها',vehicles:'وسایل نقلیه',rates:'تعرفه مسیر',reports:'گزارش‌ها'};
   $('#title').textContent=titles[state.tab];
+  const branchSelect=$('#branch-context');
+  if(branchSelect){
+    branchSelect.innerHTML=state.branches.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.dispatch_enabled?'':' — توقف اعزام')+'</option>').join('');
+    branchSelect.value=state.activeBranchId||'';
+    branchSelect.disabled=!state.branches.length;
+    branchSelect.onchange=()=>{state.activeBranchId=branchSelect.value;localStorage.setItem('fleet-active-branch',state.activeBranchId);render();};
+  }
   if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
   const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,vehicles:vehiclesView,rates:ratesView,reports:reportsView,earnings:earningsView};
   $('#view').innerHTML=views[state.tab]();
@@ -252,15 +264,17 @@ function editOrder(id) {
 async function newAssignment() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده تخصیص وجود ندارد.',true);return;}
+  const selectedBranch=state.branches.find(b=>b.id===state.activeBranchId);
+  if(!selectedBranch){notice('شعبه عملیاتی این سیستم را انتخاب کنید.',true);return;}
+  if(!selectedBranch.dispatch_enabled){notice('اعزام از '+selectedBranch.name+' متوقف است؛ ابتدا مدیر باید اعزام این شعبه را فعال کند.',true);return;}
   for(const order of ready){
     const {data,error}=await db.rpc('manager_resolve_order_branch',{p_order_id:order.id});
     if(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
     order.serving_branch_id=data;
   }
-  const branchOrder=[...new Set(ready.map(o=>o.serving_branch_id).filter(Boolean))];
-  const dispatchBranch=branchOrder.find(branchId=>state.drivers.some(d=>d.is_active&&d.home_branch_id===branchId&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===branchId))||state.supportInvites.some(i=>i.status==='accepted'&&state.supportRequests.some(r=>r.id===i.request_id&&r.source_branch_id===branchId&&ready.some(o=>o.id===r.order_id))))||branchOrder[0];
-  if(!dispatchBranch){notice('شعبه مسئول سفارش تعیین نشده است.',true);return;}
+  const dispatchBranch=selectedBranch.id;
   const orders=ready.filter(o=>o.serving_branch_id===dispatchBranch);
+  if(!orders.length){notice('سفارش آماده‌ای برای تخصیص در '+selectedBranch.name+' وجود ندارد.',true);return;}
   const acceptedSupport=state.supportInvites.filter(i=>i.status==='accepted').map(i=>({invite:i,request:state.supportRequests.find(r=>r.id===i.request_id)})).filter(x=>x.request&&x.request.source_branch_id===dispatchBranch&&orders.some(o=>o.id===x.request.order_id));
   const supportDriverIds=new Set(acceptedSupport.map(x=>x.invite.driver_id));
   const drivers=state.drivers.filter(d=>d.is_active&&(d.home_branch_id===dispatchBranch||supportDriverIds.has(d.id))&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===d.home_branch_id)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
