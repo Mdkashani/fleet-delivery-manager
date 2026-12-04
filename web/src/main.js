@@ -98,7 +98,11 @@ function orderRows() {
   return state.orders.filter(o=>!q || [o.order_number,o.customers?.full_name,o.customers?.phone].some(v=>String(v||'').toLowerCase().includes(q))).map(o=>'<tr><td><b>'+esc(o.order_number)+'</b></td><td>'+esc(o.customers?.full_name||'—')+'<small>'+esc(o.customers?.phone||'')+'</small></td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status]||o.status)+'</td><td>'+esc(o.time_window_start?new Date(o.time_window_start).toLocaleString('fa-IR'):'—')+'</td><td>'+button('ویرایش','edit-order:'+o.id)+'</td></tr>');
 }
 function assignmentRows() {
-  return state.jobs.map(a=>'<tr><td>'+esc(a.id.slice(0,8))+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(vehicleLabel(a.vehicles?.vehicle_type))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td>'+num((a.assignment_stops||[]).length)+'</td><td>'+num((a.assignment_stops||[]).filter(s=>s.status==='delivered').length)+'</td><td>'+etaLabel(a)+'</td><td>'+button('جزئیات','show-job:'+a.id)+'</td></tr>');
+  return state.jobs.map(a=>{
+    const support=a.drivers?.home_branch_id&&a.dispatch_branch_id&&a.drivers.home_branch_id!==a.dispatch_branch_id;
+    const flags=(support?'<small>پشتیبانی بین‌شعبه‌ای</small>':'')+(a.vehicle_change_requested?'<small>درخواست تغییر وسیله</small>':'');
+    return '<tr><td>'+esc(a.id.slice(0,8))+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(vehicleLabel(a.vehicles?.vehicle_type))+'</td><td>'+esc(status[a.status]||a.status)+flags+'</td><td>'+num((a.assignment_stops||[]).length)+'</td><td>'+num((a.assignment_stops||[]).filter(s=>s.status==='delivered').length)+'</td><td>'+etaLabel(a)+'</td><td>'+button('جزئیات','show-job:'+a.id)+'</td></tr>';
+  });
 }
 function vehicleLabel(type) { return ({motorcycle:'موتور',pickup:'وانت',van:'ون',other:'سایر'})[type]||'تعیین‌نشده'; }
 function etaLabel(a) { if(!a.route_eta_seconds||!a.started_at)return '—'; return new Date(new Date(a.started_at).getTime()+a.route_eta_seconds*1000).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}); }
