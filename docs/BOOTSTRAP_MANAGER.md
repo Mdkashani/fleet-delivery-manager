@@ -52,3 +52,30 @@ order by b.code;
 ```
 
 سپس از وب‌اپ وارد شوید. نقش `app_metadata.role=manager` و عضویت شعبه هر دو لازم‌اند. ایجاد حساب مدیر از طریق اپ پیک مجاز نیست.
+
+
+## ساخت حساب پیک و اتصال به پرونده
+برای هر پیک نیز ابتدا در Authentication → Users یک حساب بسازید. سپس ایمیل را جایگزین کنید و این SQL را اجرا کنید:
+
+```sql
+begin;
+
+update auth.users
+set raw_app_meta_data =
+  coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('role','driver')
+where lower(email)=lower('DRIVER_EMAIL');
+
+insert into public.profiles(id,role,full_name,phone,is_active)
+select id,'driver'::public.app_role,'DRIVER_FULL_NAME','DRIVER_PHONE',true
+from auth.users
+where lower(email)=lower('DRIVER_EMAIL')
+on conflict(id) do update
+set role='driver'::public.app_role,
+    full_name=excluded.full_name,
+    phone=excluded.phone,
+    is_active=true;
+
+commit;
+```
+
+سپس در وب‌اپ، پرونده همان پیک را باز کنید و در فیلد «حساب کاربری اپ پیک»، حساب ساخته‌شده را انتخاب کنید. تا زمانی که این اتصال انجام نشود، پیک نمی‌تواند وارد APK شود. برای هر حساب فقط یک پرونده پیک متصل کنید.
