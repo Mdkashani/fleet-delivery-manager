@@ -67,20 +67,20 @@ begin
     settlement_date,driver_id,assignment_count,stop_count,package_count,
     fare_total_toman,tip_total_toman,manager_id
   )
-  select p_date,a.driver_id,count(distinct a.id)::integer,
-    count(distinct s.id)::integer,
-    coalesce(sum(o.package_count),0)::integer,
-    coalesce(sum(e.final_amount_toman),0)::bigint,
-    coalesce(sum(e.tip_toman),0)::bigint,
-    v_manager
-  from public.assignments a
-  left join public.assignment_stops s on s.assignment_id=a.id
-  left join public.orders o on o.id=s.order_id
-  left join public.route_earnings e on e.assignment_id=a.id
-  where a.status='completed'
-    and a.completed_at >= p_date::timestamptz
-    and a.completed_at < (p_date + 1)::timestamptz
-  group by a.driver_id
+  select p_date,x.driver_id,x.assignment_count,x.stop_count,x.package_count,
+    x.fare_total_toman,x.tip_total_toman,v_manager
+  from (
+    select a.driver_id,
+      count(a.id)::integer as assignment_count,
+      coalesce((select count(*) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id where ax.driver_id=a.driver_id and ax.status='completed' and ax.completed_at>=p_date::timestamptz and ax.completed_at<(p_date+1)::timestamptz),0)::integer as stop_count,
+      coalesce((select sum(o.package_count) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id join public.orders o on o.id=s.order_id where ax.driver_id=a.driver_id and ax.status='completed' and ax.completed_at>=p_date::timestamptz and ax.completed_at<(p_date+1)::timestamptz),0)::integer as package_count,
+      coalesce(sum(coalesce(e.final_amount_toman,0)),0)::bigint as fare_total_toman,
+      coalesce(sum(coalesce(e.tip_toman,0)),0)::bigint as tip_total_toman
+    from public.assignments a
+    left join public.route_earnings e on e.assignment_id=a.id
+    where a.status='completed' and a.completed_at>=p_date::timestamptz and a.completed_at<(p_date+1)::timestamptz
+    group by a.driver_id
+  ) x
   on conflict(settlement_date,driver_id) do nothing;
 
   insert into public.daily_settlement_items(
