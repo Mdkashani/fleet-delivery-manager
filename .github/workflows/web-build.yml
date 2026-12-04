@@ -23,3 +23,11 @@ jobs:
       - name: Build production bundle
         working-directory: web
         run: npm run build
+
+      - name: Preserve resolved npm dependency lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dependency-lockfile
+          path: web/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
