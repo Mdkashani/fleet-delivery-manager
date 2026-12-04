@@ -116,12 +116,16 @@ function assignmentsView() {
   return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
 function alertsView() {
-  const rows=state.alerts.map(a=>{
+  const q=state.filters.q.trim().toLowerCase();
+  const alerts=state.alerts.filter(a=>!q||[a.drivers?.full_name,a.alert_type,a.reviewer_note].some(v=>String(v||'').toLowerCase().includes(q)));
+  const alertRows=alerts.map(a=>{
     const details=a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{});
     const options=['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('');
     return '<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(details)+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+options+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')+'">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>';
   });
-  return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],rows)+'</div>';
+  const visits=state.jobs.flatMap(a=>(a.assignment_stops||[]).filter(s=>s.status!=='pending').map(s=>({a,s}))).filter(({a,s})=>!q||[a.drivers?.full_name,s.orders?.customers?.full_name,s.orders?.customers?.address,s.orders?.order_number].some(v=>String(v||'').toLowerCase().includes(q))).sort((x,y)=>new Date(y.s.arrived_at||y.s.delivered_at||y.a.created_at)-new Date(x.s.arrived_at||x.s.delivered_at||x.a.created_at));
+  const visitRows=visits.map(({a,s})=>'<tr><td>'+new Date(s.arrived_at||s.delivered_at||a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td><b>'+esc(s.orders?.customers?.full_name||'—')+'</b><small>'+esc(s.orders?.order_number||'')+'</small></td><td>'+esc(s.orders?.customers?.address||'—')+'</td><td>'+vehicleLabel(a.vehicles?.vehicle_type)+'</td><td>'+esc(status[s.status]||s.status)+'</td></tr>');
+  return '<div class="toolbar"><div>'+searchBox('نام مشتری، نشانی یا نام پیک')+'</div></div><div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],alertRows)+'</div><div class="panel"><h2>سوابق مراجعه به مشتریان</h2><p>سوابق از توقف‌های ثبت‌شده مأموریت‌ها استخراج می‌شود و بر اساس نام مشتری، نشانی یا پیک قابل جست‌وجو است.</p>'+table(['زمان مراجعه','پیک','مشتری / سفارش','نشانی مقصد','وسیله','نتیجه'],visitRows)+'</div>';
 }
 
 function localDateString(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
