@@ -268,8 +268,25 @@ end $$;
 revoke all on function public.driver_respond_branch_support(uuid,boolean) from public;
 grant execute on function public.driver_respond_branch_support(uuid,boolean) to authenticated;
 
+-- Allow an invited courier to read the parent request details without exposing other requests.
+create or replace function public.driver_has_support_invitation(p_request_id uuid)
+returns boolean language sql stable security definer
+set search_path=public,pg_temp
+as $
+ select exists(
+   select 1 from public.branch_support_request_drivers s
+   join public.drivers d on d.id=s.driver_id
+   where s.request_id=p_request_id and d.user_id=auth.uid()
+ );
+$;
+revoke all on function public.driver_has_support_invitation(uuid) from public;
+grant execute on function public.driver_has_support_invitation(uuid) to authenticated;
+
 -- Restrict request visibility to the two branches involved.
 drop policy if exists branch_support_manager_access on public.branch_support_requests;
+drop policy if exists branch_support_driver_request_read on public.branch_support_requests;
+create policy branch_support_driver_request_read on public.branch_support_requests
+ for select to authenticated using (public.driver_has_support_invitation(id));
 create policy branch_support_manager_access on public.branch_support_requests
  for select to authenticated using (
    (select public.is_manager()) and (
