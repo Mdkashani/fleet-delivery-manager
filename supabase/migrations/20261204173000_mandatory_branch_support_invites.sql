@@ -187,19 +187,24 @@ declare
   v_home_branch uuid;
   v_request public.branch_support_requests%rowtype;
   v_status text;
+  v_request_id uuid;
   v_assignment_id uuid;
   v_assignment_status public.assignment_status;
 begin
   if auth.uid() is null or not public.is_manager() then raise exception 'manager_only'; end if;
   if nullif(trim(coalesce(p_reason,'')),'') is null then raise exception 'cancellation_reason_required'; end if;
 
-  select i.driver_id,i.status,r
-  into v_driver,v_status,v_request
+  select i.driver_id,i.status,i.request_id
+  into v_driver,v_status,v_request_id
   from public.branch_support_request_drivers i
-  join public.branch_support_requests r on r.id=i.request_id
   where i.id=p_invitation_id
-  for update of i;
+  for update;
   if not found then raise exception 'support_invitation_not_found'; end if;
+
+  select * into v_request
+  from public.branch_support_requests
+  where id=v_request_id
+  for update;
 
   select home_branch_id into v_home_branch from public.drivers where id=v_driver;
   if not public.is_branch_manager(v_home_branch) then raise exception 'driver_home_branch_manager_required'; end if;
