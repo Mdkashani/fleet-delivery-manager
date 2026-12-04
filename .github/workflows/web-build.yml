@@ -27,6 +27,9 @@ jobs:
           else
             npm install --ignore-scripts
           fi
+      - name: Enable the required esbuild binary
+        working-directory: web
+        run: npm rebuild esbuild
       - name: Build production bundle
         working-directory: web
         run: npm run build
