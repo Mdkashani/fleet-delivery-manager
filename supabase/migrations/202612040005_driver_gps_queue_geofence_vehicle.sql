@@ -28,7 +28,7 @@ declare v_lng double precision; declare v_radius integer; declare v_distance dou
 begin
   v_driver:=public.current_driver_id();
   if v_driver is null then raise exception 'driver_profile_not_found'; end if;
-  if p_lat is null or p_lng is null then raise exception 'checkin_gps_required'; end if;
+  if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180 then raise exception 'checkin_gps_required'; end if;
   select latitude,longitude,radius_m into v_lat,v_lng,v_radius from public.store_geofence where id=true;
   if not found then raise exception 'store_geofence_not_configured'; end if;
   v_distance:=6371000*2*asin(sqrt(
@@ -67,7 +67,8 @@ begin
   values(p_client_ping_id,v_driver,p_shift_id,p_lat,p_lng,p_accuracy_m,coalesce(p_recorded_at,now()))
   on conflict(client_ping_id) where client_ping_id is not null do nothing
   returning id into v_id;
-  if v_id is null then select id into v_id from public.location_pings where client_ping_id=p_client_ping_id; end if;
+  if v_id is null then select id into v_id from public.location_pings where client_ping_id=p_client_ping_id and driver_id=v_driver; end if;
+  if v_id is null then raise exception 'ping_id_conflict'; end if;
   return v_id;
 end $$;
 revoke all on function public.driver_ingest_location_ping(text,uuid,double precision,double precision,double precision,timestamptz) from public;
