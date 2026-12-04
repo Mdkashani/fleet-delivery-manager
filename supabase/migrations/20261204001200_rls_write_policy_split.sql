@@ -1,4 +1,5 @@
--- Keep manager write access while removing duplicate permissive SELECT policies.\ndrop policy if exists "manager stop writes" on public.assignment_stops;
+-- Keep manager write access while removing duplicate permissive SELECT policies.
+drop policy if exists "manager stop writes" on public.assignment_stops;
 create policy manager_stop_insert on public.assignment_stops for insert to authenticated with check ((select public.is_manager()));
 create policy manager_stop_update on public.assignment_stops for update to authenticated using ((select public.is_manager())) with check ((select public.is_manager()));
 create policy manager_stop_delete on public.assignment_stops for delete to authenticated using ((select public.is_manager()));
