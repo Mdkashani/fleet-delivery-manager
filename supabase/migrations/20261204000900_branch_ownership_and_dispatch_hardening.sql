@@ -338,6 +338,7 @@ create or replace function public.validate_assignment_stop_branch()
 returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_dispatch uuid; declare v_home uuid; declare v_serving uuid;
 begin
+ if not public.is_manager() then raise exception 'manager_only'; end if;
  select a.dispatch_branch_id,d.home_branch_id,o.serving_branch_id
  into v_dispatch,v_home,v_serving
  from public.assignments a
@@ -370,6 +371,7 @@ create or replace function public.mark_support_invitation_assigned_from_stop()
 returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_home uuid; declare v_dispatch uuid;
 begin
+ if not public.is_manager() then raise exception 'manager_only'; end if;
  select d.home_branch_id,a.dispatch_branch_id into v_home,v_dispatch
  from public.assignments a join public.drivers d on d.id=a.driver_id
  where a.id=new.assignment_id;
