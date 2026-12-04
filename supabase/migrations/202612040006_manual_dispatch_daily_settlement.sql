@@ -72,13 +72,13 @@ begin
   from (
     select a.driver_id,
       count(a.id)::integer as assignment_count,
-      coalesce((select count(*) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id where ax.driver_id=a.driver_id and ax.status='completed' and ax.completed_at>=p_date::timestamptz and ax.completed_at<(p_date+1)::timestamptz),0)::integer as stop_count,
-      coalesce((select sum(o.package_count) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id join public.orders o on o.id=s.order_id where ax.driver_id=a.driver_id and ax.status='completed' and ax.completed_at>=p_date::timestamptz and ax.completed_at<(p_date+1)::timestamptz),0)::integer as package_count,
+      coalesce((select count(*) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id where ax.driver_id=a.driver_id and ax.status='completed' and (ax.completed_at at time zone 'Asia/Tehran')::date=p_date),0)::integer as stop_count,
+      coalesce((select sum(o.package_count) from public.assignment_stops s join public.assignments ax on ax.id=s.assignment_id join public.orders o on o.id=s.order_id where ax.driver_id=a.driver_id and ax.status='completed' and (ax.completed_at at time zone 'Asia/Tehran')::date=p_date),0)::integer as package_count,
       coalesce(sum(coalesce(e.final_amount_toman,0)),0)::bigint as fare_total_toman,
       coalesce(sum(coalesce(e.tip_toman,0)),0)::bigint as tip_total_toman
     from public.assignments a
     left join public.route_earnings e on e.assignment_id=a.id
-    where a.status='completed' and a.completed_at>=p_date::timestamptz and a.completed_at<(p_date+1)::timestamptz
+    where a.status='completed' and (a.completed_at at time zone 'Asia/Tehran')::date=p_date
     group by a.driver_id
   ) x
   on conflict(settlement_date,driver_id) do nothing;
@@ -91,8 +91,7 @@ begin
   from public.daily_settlements ds
   join public.assignments a on a.driver_id=ds.driver_id
     and a.status='completed'
-    and a.completed_at >= ds.settlement_date::timestamptz
-    and a.completed_at < (ds.settlement_date + 1)::timestamptz
+    and (a.completed_at at time zone 'Asia/Tehran')::date=ds.settlement_date
   left join lateral (
     select string_agg(c.full_name,'، ' order by c.full_name) as customer_names,
       sum(o.package_count)::integer as package_count
