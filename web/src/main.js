@@ -8,7 +8,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 const state = {
   drivers: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], shifts: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
+  locations: [], shifts: [], settlements: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
