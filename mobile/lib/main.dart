@@ -125,6 +125,8 @@ Widget build(BuildContext c) {
                               FilledButton(onPressed: () => respondAssignment(j['id'], true), child: const Text('پذیرش')),
                             if (j['status'] == 'offered')
                               OutlinedButton(onPressed: () => respondAssignment(j['id'], false), child: const Text('رد مأموریت')),
+                            if (j['status'] == 'offered' || j['status'] == 'accepted')
+                              OutlinedButton(onPressed: () => requestVehicleChange(j), child: const Text('درخواست تغییر وسیله')),
                             if (j['status'] == 'accepted' || j['status'] == 'in_progress')
                               OutlinedButton(onPressed: () => startReturn(j['id']), child: const Text('شروع بازگشت')),
                             if (j['status'] == 'returning')
