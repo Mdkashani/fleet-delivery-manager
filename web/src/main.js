@@ -7,7 +7,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
   : null;
 
 const state = {
-  drivers: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
+  drivers: [], branches: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
   locations: [], shifts: [], settlements: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
@@ -51,9 +51,10 @@ function shell() {
 async function load() {
   state.error = '';
   const queries = await Promise.all([
-    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,dispatch_rank,last_dispatch_at,created_at').order('full_name'),
+    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches:home_branch_id(name,code)').order('full_name'),
+    db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active').eq('is_active',true).order('name'),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
-    db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
+    db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,serving_branch_id,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
     db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone,lat,lng)))').order('created_at',{ascending:false}).limit(300),
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
@@ -65,7 +66,7 @@ async function load() {
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements] = queries.map(q => q.data || []);
+  [state.drivers,state.branches,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements] = queries.map(q => q.data || []);
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -77,7 +78,7 @@ function searchBox(placeholder='جست‌وجو...') { return '<input class="sea
 function stat(label,value) { return '<article><small>'+label+'</small><b>'+value+'</b></article>'; }
 function driverRows() {
   const q=state.filters.q.trim().toLowerCase();
-  return state.drivers.filter(d=>!q || [d.full_name,d.phone,d.employee_code].some(v=>String(v||'').toLowerCase().includes(q))).map(d=>'<tr><td><b>'+esc(d.full_name)+'</b><small>'+esc(d.employee_code||'بدون کد')+'</small></td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(d.is_active?'فعال':'غیرفعال')+'</td><td>'+state.jobs.filter(a=>a.driver_id===d.id && !['completed','cancelled'].includes(a.status)).length+'</td><td>'+button('ویرایش','edit-driver:'+d.id)+'</td></tr>');
+  return state.drivers.filter(d=>!q || [d.full_name,d.phone,d.employee_code].some(v=>String(v||'').toLowerCase().includes(q))).map(d=>'<tr><td><b>'+esc(d.full_name)+'</b><small>'+esc(d.employee_code||'بدون کد')+'</small></td><td>'+esc(d.branches?.name||'شعبه تعیین‌نشده')+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(d.is_active?'فعال':'غیرفعال')+'</td><td>'+state.jobs.filter(a=>a.driver_id===d.id && !['completed','cancelled'].includes(a.status)).length+'</td><td>'+button('ویرایش','edit-driver:'+d.id)+'</td></tr>');
 }
 function customerRows() {
   const q=state.filters.q.trim().toLowerCase();
@@ -103,7 +104,7 @@ function overview() {
   return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','آخرین GPS','زمان ثبت موقعیت'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?new Date(p.recorded_at).toLocaleString('fa-IR'):'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">آخرین موقعیت GPS پیک‌ها</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span></div></div>';
 }
 function driversView() {
-  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div>';
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div>';
 }
 function customersView() {
   return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا نشانی')+'</div>'+button('افزودن مشتری','new-customer','primary')+'</div><div class="panel"><h2>دفتر مشتریان</h2>'+table(['نام مشتری','تماس','نشانی','تعداد سفارش','عملیات'],customerRows())+'</div>';
@@ -212,9 +213,10 @@ function editDriver(id) {
   const d=state.drivers.find(x=>x.id===id)||{};
   formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
     field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+field('یادداشت داخلی','notes',d.notes||'')+
+    selectField('شعبه اصلی پیک','home_branch_id',state.branches.map(b=>[b.id,b.name]),d.home_branch_id||'')+
     selectField('وضعیت عملیاتی','operational_status',Object.entries(status).filter(([k])=>['offline','present','available','assigned','delivering','returning','gps_stale'].includes(k)).map(([k,v])=>[k,v]),d.operational_status||'offline')+
     selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false))+field('اولویت نوبت','dispatch_rank',d.dispatch_rank??100,'number',false,'min="1" step="1"'),
-    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
+    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,home_branch_id:f.get('home_branch_id')||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
 }
 function editCustomer(id) {
   const c=state.customers.find(x=>x.id===id)||{};
