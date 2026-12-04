@@ -54,7 +54,7 @@ async function load() {
     db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,created_at').order('full_name'),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
     db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
-    db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone)))').order('created_at',{ascending:false}).limit(300),
+    db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone)))').order('created_at',{ascending:false}).limit(300),
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
     db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500),\n    db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),\n    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false})
@@ -90,7 +90,7 @@ function overview() {
   const today=new Date(); today.setHours(0,0,0,0);
   const todayOrders=state.orders.filter(o=>new Date(o.created_at)>=today);
   const todayDone=state.jobs.filter(a=>a.status==='completed' && new Date(a.completed_at||a.created_at)>=today);
-  const latest=state.locations.reduce((m,p)=>{if(!m[p.driver_id] || new Date(p.recorded_at)>new Date(m[p.driver_id].recorded_at))m[p.driver_id]=p;return m;},{});
+  const latest=latestPings();
   return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','آخرین GPS','زمان ثبت موقعیت'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?new Date(p.recorded_at).toLocaleString('fa-IR'):'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وضعیت','توقف‌ها','تحویل'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><h2>نقشه و موقعیت‌های دریافت‌شده</h2><p>آخرین مختصات دریافتی در جدول ناوگان نمایش داده می‌شود. نمایش نقشه تعاملی نشان پس از تنظیم کلید وب و کتابخانه نقشه تکمیل می‌شود.</p><div class="map">'+(state.locations.length?'مختصات GPS دریافت‌شده: '+num(state.locations.length)+' نقطه':'در انتظار داده GPS از اپ پیک‌ها')+'</div></div>';
 }
 function driversView() {
@@ -104,7 +104,7 @@ function ordersView() {
 }
 function assignmentsView() {
   const ready=state.orders.filter(o=>o.status==='ready');
-  return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وضعیت','تعداد توقف','تحویل‌شده','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
+  return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
 function alertsView() {
   return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],state.alerts.map(a=>'<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{}))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('')+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>'))+'</div>';
@@ -150,11 +150,12 @@ function csvExport(kind) {
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=data.name;a.click();URL.revokeObjectURL(url);
 }
 \nfunction render() {
-  const titles={overview:'نمای کلی عملیات',drivers:'مدیریت پیک‌ها',customers:'مدیریت مشتریان',orders:'مدیریت سفارش‌ها',assignments:'مدیریت مأموریت‌ها',routes:'مسیر و هشدار',earnings:'کرایه، انعام و کارکرد'};
+  const titles={overview:'داشبورد عملیات',drivers:'پیک‌ها',customers:'مشتریان',orders:'سفارش‌ها',assignments:'فراخوان و مأموریت‌ها',routes:'مسیر و هشدار',earnings:'حساب شبانه پیک‌ها',vehicles:'وسایل نقلیه',rates:'تعرفه مسیر',reports:'گزارش‌ها'};
   $('#title').textContent=titles[state.tab];
   if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
   const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,vehicles:vehiclesView,rates:ratesView,reports:reportsView,earnings:earningsView};
   $('#view').innerHTML=views[state.tab]();
+  if(state.tab==='overview')initFleetMap();
   const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
   document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
@@ -184,8 +185,8 @@ function editDriver(id) {
   formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
     field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+field('یادداشت داخلی','notes',d.notes||'')+
     selectField('وضعیت عملیاتی','operational_status',Object.entries(status).filter(([k])=>['offline','present','available','assigned','delivering','returning','gps_stale'].includes(k)).map(([k,v])=>[k,v]),d.operational_status||'offline')+
-    selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false)),
-    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true'}));
+    selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false))+field('اولویت نوبت','dispatch_rank',d.dispatch_rank??100,'number',false,'min="1" step="1"'),
+    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
 }
 function editCustomer(id) {
   const c=state.customers.find(x=>x.id===id)||{};
