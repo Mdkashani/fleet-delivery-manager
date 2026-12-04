@@ -242,7 +242,7 @@ async function saveRow(tableName,id,data) {
 function editDriver(id) {
   const d=state.drivers.find(x=>x.id===id)||{};
   const linked=new Set(state.drivers.filter(x=>x.id!==id&&x.user_id).map(x=>x.user_id));
-  const accounts=[['','بدون اتصال به حساب اپ'],...state.profiles.filter(p=>p.role==='driver'&&p.is_active&&(!linked.has(p.id)||p.id===d.user_id)).map(p=>[p.id,p.full_name+' · '+(p.phone||'بدون شماره')])];
+  const accounts=[['','بدون اتصال به حساب اپ'],...state.profiles.filter(p=>p.role==='driver'&&(p.is_active||p.id===d.user_id)&&(!linked.has(p.id)||p.id===d.user_id)).map(p=>[p.id,p.full_name+' · '+(p.phone||'بدون شماره')])];
   formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
     field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+
     selectField('حساب کاربری اپ پیک','user_id',accounts,d.user_id||'')+
