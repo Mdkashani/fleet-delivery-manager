@@ -48,22 +48,22 @@ jobs:
           if kts.exists():
               text = kts.read_text()
               if "isCoreLibraryDesugaringEnabled" not in text:
-                  text = text.replace("compileOptions {", "compileOptions {\\n        isCoreLibraryDesugaringEnabled = true", 1)
+                  text = text.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
               if "coreLibraryDesugaring(" not in text:
                   if "dependencies {" in text:
-                      text = text.replace("dependencies {", f'dependencies {{\\n    coreLibraryDesugaring("{dependency}")', 1)
+                      text = text.replace("dependencies {", f'dependencies {{\n    coreLibraryDesugaring("{dependency}")', 1)
                   else:
-                      text += f'\\ndependencies {{\\n    coreLibraryDesugaring("{dependency}")\\n}}\\n'
+                      text += f'\ndependencies {{\n    coreLibraryDesugaring("{dependency}")\n}}\n'
               kts.write_text(text)
           elif groovy.exists():
               text = groovy.read_text()
               if "coreLibraryDesugaringEnabled" not in text:
-                  text = text.replace("compileOptions {", "compileOptions {\\n        coreLibraryDesugaringEnabled true", 1)
+                  text = text.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
               if "coreLibraryDesugaring " not in text:
                   if "dependencies {" in text:
-                      text = text.replace("dependencies {", f"dependencies {{\\n    coreLibraryDesugaring '{dependency}'", 1)
+                      text = text.replace("dependencies {", f"dependencies {{\n    coreLibraryDesugaring '{dependency}'", 1)
                   else:
-                      text += f"\\ndependencies {{\\n    coreLibraryDesugaring '{dependency}'\\n}}\\n"
+                      text += f"\ndependencies {{\n    coreLibraryDesugaring '{dependency}'\n}}\n"
               groovy.write_text(text)
           else:
               raise SystemExit("Generated Android app Gradle file not found")
