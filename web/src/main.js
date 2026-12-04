@@ -131,12 +131,13 @@ function assignmentsView() {
     const order=state.orders.find(o=>o.id===r.order_id);
     const invited=state.supportInvites.filter(i=>i.request_id===r.id).map(i=>{
       const d=state.drivers.find(x=>x.id===i.driver_id);
-      return (d?.full_name||'پیک')+' · '+({invited:'دعوت‌شده',accepted:'پذیرفته',declined:'رد کرده',assigned:'تخصیص‌یافته',expired:'منقضی'}[i.status]||i.status);
-    }).join('، ')||'هنوز پیکی دعوت نشده';
-    const actions=r.status==='pending'?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):r.status==='approved'?button('دعوت پیک‌های شعبه مقصد','invite-support:'+r.id):'—';
+      return (d?.full_name||'پیک')+' · '+({invited:'در انتظار تصمیم مدیر',accepted:'تأیید مدیر شعبه؛ حضور الزامی',declined:'رد شده',assigned:'مأموریت پذیرفته‌شده',expired:'منقضی',cancelled:'لغوشده توسط مدیر شعبه'}[i.status]||i.status);
+    }).join('، ')||'هنوز پیکی انتخاب نشده';
+    const cancelButtons=state.supportInvites.filter(i=>i.request_id===r.id&&i.status==='accepted'&&r.target_branch_id===state.activeBranchId).map(i=>button('لغو فراخوان پیک','cancel-support:'+i.id,'danger')).join(' ');
+    const actions=r.status==='pending'?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):r.status==='approved'?button('انتخاب پیک‌های شعبه مقصد','invite-support:'+r.id)+' '+cancelButtons:cancelButtons||'—';
     return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
   });
-  return '<div class="toolbar"><p>تخصیص عادی فقط از صف شعبه مسئول انجام می‌شود.</p>'+button('ساخت مأموریت','new-assignment','primary')+button('درخواست پشتیبانی از شعبه دیگر','new-support-request')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>درخواست‌ها و پشتیبانی بین‌شعبه‌ای</h2><p>درخواست تا زمان تأیید مدیر شعبه مقصد قابل دعوت نیست. قبول دعوت نیز تخصیص مأموریت محسوب نمی‌شود.</p>'+table(['سفارش','شعبه درخواست‌دهنده','شعبه مقصد','تعداد پیک','بار','وضعیت','پاسخ پیک‌ها','اقدام'],requestRows)+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
+  return '<div class="toolbar"><p>تخصیص عادی فقط از صف شعبه مسئول انجام می‌شود.</p>'+button('ساخت مأموریت','new-assignment','primary')+button('درخواست پشتیبانی از شعبه دیگر','new-support-request')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>درخواست‌ها و پشتیبانی بین‌شعبه‌ای</h2><p>پس از تأیید مدیر شعبه مقصد، پیک انتخاب‌شده موظف به حضور است. لغو فراخوان فقط در اختیار مدیر شعبه اصلی همان پیک است.</p>'+table(['سفارش','شعبه درخواست‌دهنده','شعبه مقصد','تعداد پیک','بار','وضعیت','پاسخ پیک‌ها','اقدام'],requestRows)+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
 function alertsView() {
   const q=state.filters.q.trim().toLowerCase();
@@ -409,11 +410,20 @@ async function inviteSupport(id) {
   const candidates=state.drivers.filter(d=>d.is_active&&d.home_branch_id===r.target_branch_id&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===r.target_branch_id));
   if(!candidates.length){notice('در شعبه مقصد پیک حاضر و آزاد وجود ندارد.',true);return;}
   const options=candidates.map(d=>'<label class="check-row"><input type="checkbox" name="drivers" value="'+d.id+'"><span>'+esc(d.full_name)+' · '+esc(d.phone||'بدون تماس')+'</span></label>').join('');
-  formModal('دعوت پیک‌های شعبه مقصد','<p>فقط پیک‌های حاضر شعبه مقصد نمایش داده می‌شوند. پیک پس از دعوت باید در اپ خود قبول کند.</p><fieldset><legend>انتخاب پیک (حداکثر '+r.requested_driver_count+')</legend>'+options+'</fieldset>',
+  formModal('دعوت پیک‌های شعبه مقصد','<p>فقط پیک‌های حاضر شعبه مقصد نمایش داده می‌شوند. با انتخاب پیک، تأیید مدیر شعبه مقصد مبنای الزام حضور است و پیک دکمه رد یا لغو ندارد.</p><fieldset><legend>انتخاب پیک (حداکثر '+r.requested_driver_count+')</legend>'+options+'</fieldset>',
     async f=>{
       const ids=f.getAll('drivers');if(!ids.length)throw Error('حداقل یک پیک انتخاب کنید.');
       if(ids.length>r.requested_driver_count)throw Error('تعداد دعوت از مقدار درخواست بیشتر است.');
       const {error}=await db.rpc('manager_invite_support_drivers',{p_request_id:id,p_driver_ids:ids});if(error)throw error;
+    });
+}
+async function cancelSupport(id) {
+  const invite=state.supportInvites.find(x=>x.id===id);if(!invite)return;
+  formModal('لغو فراخوان پیک','<p>این عملیات فقط برای مدیر شعبه اصلی پیک مجاز است.</p><label>دلیل لغو<input name="reason" required placeholder="دلیل را ثبت کنید"></label>',
+    async f=>{
+      const reason=f.get('reason').trim();if(!reason)throw Error('دلیل لغو الزامی است.');
+      const {error}=await db.rpc('manager_cancel_support_invitation',{p_invitation_id:id,p_reason:reason});
+      if(error)throw error;
     });
 }
 async function action(key) {
@@ -432,6 +442,7 @@ async function action(key) {
   if(key.startsWith('review-support-approve:'))return reviewSupport(key.split(':')[1],true);
   if(key.startsWith('review-support-reject:'))return reviewSupport(key.split(':')[1],false);
   if(key.startsWith('invite-support:'))return inviteSupport(key.split(':')[1]);
+  if(key.startsWith('cancel-support:'))return cancelSupport(key.split(':')[1]);
   if(key==='closeout-today')return closeoutToday();
   if(key==='new-vehicle')return editVehicle();
   if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);
