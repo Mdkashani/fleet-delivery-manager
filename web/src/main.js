@@ -113,6 +113,13 @@ function initFleetMap() {
   const map=window.L.map(node,{zoomControl:true,scrollWheelZoom:false}).setView(center,branch?.latitude?12:5);
   window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
   const latest=latestPings(),bounds=[],tracks={};
+  state.branches.filter(b=>Number.isFinite(Number(b.latitude))&&Number.isFinite(Number(b.longitude))).forEach(b=>{
+    const point=[Number(b.latitude),Number(b.longitude)],radius=Number(b.radius_m)||180;
+    window.L.circle(point,{radius,color:'#c91f32',weight:2,fillColor:'#c91f32',fillOpacity:.07}).addTo(map)
+      .bindPopup('<b>'+esc(b.name)+'</b><br>محدوده اعلام حضور · '+num(radius)+' متر');
+    window.L.marker(point).addTo(map).bindPopup('<b>'+esc(b.name)+'</b><br>'+(b.dispatch_enabled?'اعزام فعال':'اعزام متوقف'));
+    bounds.push(point);
+  });
   state.locations.forEach(p=>{
     if(!Number.isFinite(Number(p.lat))||!Number.isFinite(Number(p.lng)))return;
     const key=(p.driver_id||'')+':'+(p.shift_id||'unknown');
