@@ -3,7 +3,7 @@
 The current Flutter source is in `lib/main.dart`.
 
 Implemented in source:
-- Supabase Auth email/password sign-in for manager-provisioned accounts
+- Supabase Auth phone/password sign-in for manager-provisioned driver accounts (Iranian numbers normalized to +98)
 - Driver profile lookup through the authenticated user ID
 - Server-side shift start and finish RPCs
 - Mission list, accept/decline with reason
@@ -23,7 +23,7 @@ Not yet complete:
 - Server-side store geofence enforcement via store_geofence (manager configuration and live verification pending)
 - Active vehicle selection at shift start (changing during a shift is not implemented)
 - Android geo-intent handoff for destination navigation; embedded Neshan SDK/turn-by-turn UI remains pending
-- Approved fare/tip summary card (detailed history and date filters remain pending)
+- Monthly attendance report is available in the web manager; detailed fare/tip history remains pending
 - Supabase Realtime assignment alert with local Android notification; FCM push remains pending
 - Physical-device verification of Android background tracking
 - Supabase deployment, RLS verification and end-to-end operational testing
@@ -32,3 +32,12 @@ The CI workflow creates the Android platform scaffolding and builds an APK artif
 
 ## Migration 005 operational note
 Before allowing driver check-in, insert the actual store coordinates into `public.store_geofence` as a manager. The new server RPC fails closed if no geofence row exists. Never place service-role credentials in the Android build.
+
+
+## ورود موبایلی و گزارش حضور ماهانه — ۵ دسامبر ۲۰۲۶
+- [x] ورود اپ پیک با شماره موبایل و رمز عبور؛ شماره‌های ایرانی با ۰۹ به قالب +۹۸ تبدیل می‌شوند.
+- [x] ثبت ورود همچنان از RPC سمت سرور و geofence شعبه اصلی پرونده پیک انجام می‌شود.
+- [x] گزارش ماهانه حضور در وب‌اپ: تعداد روزهای حضور، تعداد شیفت، مجموع ساعت/دقیقه، ساعت ورود و خروج هر شیفت و خروجی CSV.
+- [!] ورود تلفنی فقط پس از فعال‌سازی Phone provider و ساخت حساب Auth با شماره تأییدشده در Supabase کار می‌کند.
+- [!] فایل صوتی اختصاصی اعلان حضور هنوز در مخزن موجود نیست؛ تا دسترسی به همان فایل، صدای جایگزین به‌جای صدای اصلی قرار داده نمی‌شود.
+- [!] تست نهایی روی گوشی واقعی و تأیید صدای اعلان مدیر باقی است.
