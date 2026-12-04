@@ -308,7 +308,7 @@ create or replace function public.manager_mark_support_driver_assigned(
 declare v_request public.branch_support_requests%rowtype; declare v_driver uuid;
 begin
  if not public.is_manager() then raise exception 'manager_only'; end if;
- select r.*,s.driver_id into v_request,v_driver
+ select r,s.driver_id into v_request,v_driver
  from public.branch_support_requests r
  join public.branch_support_request_drivers s on s.request_id=r.id
  where s.id=p_invitation_id and s.status='accepted' for update of s;
