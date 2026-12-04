@@ -19,7 +19,7 @@ const status = {
   delivering:'در حال تحویل', returning:'در حال بازگشت', gps_stale:'GPS قدیمی',
   ready:'آماده تخصیص', in_delivery:'در حال ارسال', delivered:'تحویل‌شده',
   cancelled:'لغوشده', draft:'پیش‌نویس', offered:'پیشنهادشده', accepted:'پذیرفته‌شده',
-  in_progress:'در حال انجام', completed:'تکمیل‌شده', pending:'در انتظار',
+  in_progress:'در حال انجام', completed:'تکمیل‌شده', pending:'در انتظار', approved:'تأیید مدیر مقصد', rejected:'ردشده', fulfilled:'انجام‌شده', invited:'دعوت‌شده',
   arrived:'رسیده', failed:'ناموفق', skipped:'ردشده', open:'باز',
   reviewing:'در حال بررسی', dismissed:'ردشده', confirmed:'تأییدشده',
   needs_driver_note:'نیازمند توضیح پیک'
