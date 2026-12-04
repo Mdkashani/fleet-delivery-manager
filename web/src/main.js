@@ -116,8 +116,14 @@ function assignmentsView() {
   return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
 function alertsView() {
-  return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],state.alerts.map(a=>'<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{}))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('')+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>'))+'</div>';
+  const rows=state.alerts.map(a=>{
+    const details=a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{});
+    const options=['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('');
+    return '<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(details)+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+options+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')+'">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>';
+  });
+  return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],rows)+'</div>';
 }
+
 function localDateString(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
 function earningsView() {
   const today=localDateString(), completed=state.jobs.filter(a=>a.status==='completed'&&(a.completed_at||a.created_at||'').slice(0,10)===today);
