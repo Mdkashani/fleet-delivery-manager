@@ -115,7 +115,9 @@ Widget build(BuildContext c) {
                       children: [
                         Text('مأموریت ${j['id'].toString().substring(0, 8)}',
                             style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('وضعیت: ${j['status']}'),\n                        Text('وسیله مأموریت: ${vehicleName(j['vehicles']?['vehicle_type'])} ${j['vehicles']?['plate_number']??''}',style:const TextStyle(fontWeight:FontWeight.w600)),\n                        Text('بار: ${j['cargo_weight_kg']??'—'} کیلوگرم · ${j['cargo_volume_l']??'—'} لیتر'),
+                        Text('وضعیت: ${j['status']}'),
+                        Text('وسیله مأموریت: ${vehicleName(j['vehicles']?['vehicle_type'])} ${j['vehicles']?['plate_number']??''}',style:const TextStyle(fontWeight:FontWeight.w600)),
+                        Text('بار: ${j['cargo_weight_kg']??'—'} کیلوگرم · ${j['cargo_volume_l']??'—'} لیتر'),
                         Wrap(
                           spacing: 8,
                           children: [
