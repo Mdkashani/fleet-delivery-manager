@@ -40,6 +40,9 @@ jobs:
       - name: Resolve packages
         working-directory: mobile
         run: flutter pub get
+      - name: Format Dart source
+        working-directory: mobile
+        run: dart format lib/main.dart
       - name: Analyze Dart source
         working-directory: mobile
         run: flutter analyze --no-pub
