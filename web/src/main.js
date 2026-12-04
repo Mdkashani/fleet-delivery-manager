@@ -261,17 +261,23 @@ function editOrder(id) {
     field('شماره سفارش','order_number',o.order_number||'','text',true)+selectField('مشتری','customer_id',customers,o.customer_id||'')+field('تعداد بسته','package_count',o.package_count||1,'number',true,'min="1" step="1"')+field('شروع بازه تحویل','time_window_start',o.time_window_start?new Date(o.time_window_start).toISOString().slice(0,16):'','datetime-local')+field('پایان بازه تحویل','time_window_end',o.time_window_end?new Date(o.time_window_end).toISOString().slice(0,16):'','datetime-local')+selectField('وضعیت','status',statuses,o.status||'ready')+field('توضیحات تحویل','delivery_notes',o.delivery_notes||''),
     async f=>{const data={order_number:f.get('order_number').trim(),customer_id:f.get('customer_id'),package_count:Number(f.get('package_count')),time_window_start:f.get('time_window_start')?new Date(f.get('time_window_start')).toISOString():null,time_window_end:f.get('time_window_end')?new Date(f.get('time_window_end')).toISOString():null,status:f.get('status'),delivery_notes:f.get('delivery_notes').trim()||null};if(!Number.isInteger(data.package_count)||data.package_count<1)throw Error('تعداد بسته باید عدد صحیح مثبت باشد.');if(data.time_window_start&&data.time_window_end&&data.time_window_end<data.time_window_start)throw Error('پایان بازه تحویل نمی‌تواند قبل از شروع باشد.');await saveRow('orders',id,data);});
 }
+async function ensureServingBranches(orders) {
+  const unresolved=orders.filter(o=>!o.serving_branch_id);
+  for(let i=0;i<unresolved.length;i+=10){
+    const batch=unresolved.slice(i,i+10);
+    const results=await Promise.all(batch.map(order=>db.rpc('manager_resolve_order_branch',{p_order_id:order.id})));
+    const failed=results.find(r=>r.error);
+    if(failed)throw failed.error;
+    results.forEach((r,index)=>{batch[index].serving_branch_id=r.data;});
+  }
+}
 async function newAssignment() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده تخصیص وجود ندارد.',true);return;}
   const selectedBranch=state.branches.find(b=>b.id===state.activeBranchId);
   if(!selectedBranch){notice('شعبه عملیاتی این سیستم را انتخاب کنید.',true);return;}
   if(!selectedBranch.dispatch_enabled){notice('اعزام از '+selectedBranch.name+' متوقف است؛ ابتدا مدیر باید اعزام این شعبه را فعال کند.',true);return;}
-  for(const order of ready){
-    const {data,error}=await db.rpc('manager_resolve_order_branch',{p_order_id:order.id});
-    if(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
-    order.serving_branch_id=data;
-  }
+  try{await ensureServingBranches(ready);}catch(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
   const dispatchBranch=selectedBranch.id;
   const orders=ready.filter(o=>o.serving_branch_id===dispatchBranch);
   if(!orders.length){notice('سفارش آماده‌ای برای تخصیص در '+selectedBranch.name+' وجود ندارد.',true);return;}
@@ -357,7 +363,7 @@ async function toggleBranchManager(branchId,userId,active) {
 async function newSupportRequest() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده‌ای برای درخواست پشتیبانی وجود ندارد.',true);return;}
-  for(const o of ready){const r=await db.rpc('manager_resolve_order_branch',{p_order_id:o.id});if(r.error){notice('ابتدا مختصات مشتری و شعبه‌های فعال را تکمیل کنید: '+r.error.message,true);return;}o.serving_branch_id=r.data;}
+  try{await ensureServingBranches(ready);}catch(error){notice('ابتدا مختصات مشتری و شعبه‌های فعال را تکمیل کنید: '+error.message,true);return;}
   const orders=ready.map(o=>[o.id,o.order_number+' — '+(o.customers?.full_name||'مشتری')]);
   const branches=state.branches.map(b=>[b.id,b.name]);
   formModal('درخواست نیروی کمکی از شعبه دیگر',selectField('سفارش','order_id',orders)+selectField('شعبه مقصد','target_branch_id',branches)+field('تعداد پیک موردنیاز','driver_count','1','number',true,'min="1" max="20"')+selectField('وسیله پیشنهادی','vehicle_type',[['motorcycle','موتور'],['pickup','وانت'],['other','سایر']],'motorcycle')+field('شرح بار و دلیل درخواست','cargo_description','','text',true),
