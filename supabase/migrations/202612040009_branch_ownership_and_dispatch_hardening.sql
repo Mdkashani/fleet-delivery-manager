@@ -128,7 +128,7 @@ grant execute on function public.driver_start_shift(double precision,double prec
 
 -- Never rank an unconfigured branch ahead of branches with verified coordinates.
 create or replace function public.manager_resolve_order_branch(p_order_id uuid)
-returns uuid language plpgsql security definer set search_path=public,pg_temp as $
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_customer_lat double precision; declare v_customer_lng double precision; declare v_branch uuid;
 begin
  if not public.is_manager() then raise exception 'manager_only'; end if;
@@ -144,7 +144,7 @@ begin
  if v_branch is null then raise exception 'branch_coordinates_not_configured'; end if;
  update public.orders set serving_branch_id=v_branch where id=p_order_id;
  return v_branch;
-end $;
+end $$;
 revoke all on function public.manager_resolve_order_branch(uuid) from public;
 grant execute on function public.manager_resolve_order_branch(uuid) to authenticated;
 
@@ -275,13 +275,13 @@ grant execute on function public.driver_respond_branch_support(uuid,boolean) to 
 create or replace function public.driver_has_support_invitation(p_request_id uuid)
 returns boolean language sql stable security definer
 set search_path=public,pg_temp
-as $
+as $$
  select exists(
    select 1 from public.branch_support_request_drivers s
    join public.drivers d on d.id=s.driver_id
    where s.request_id=p_request_id and d.user_id=auth.uid()
  );
-$;
+$$;
 revoke all on function public.driver_has_support_invitation(uuid) from public;
 grant execute on function public.driver_has_support_invitation(uuid) to authenticated;
 
@@ -307,7 +307,7 @@ create policy branch_support_driver_read on public.branch_support_request_driver
 -- Record the final manual dispatch of an accepted support invitation.
 create or replace function public.manager_mark_support_driver_assigned(
  p_invitation_id uuid,p_assignment_id uuid
-) returns void language plpgsql security definer set search_path=public,pg_temp as $
+) returns void language plpgsql security definer set search_path=public,pg_temp as $$
 declare v_request public.branch_support_requests%rowtype; declare v_driver uuid;
 begin
  if not public.is_manager() then raise exception 'manager_only'; end if;
@@ -325,11 +325,11 @@ begin
  ) then raise exception 'assignment_does_not_match_support_request'; end if;
  update public.branch_support_request_drivers set status='assigned'
  where id=p_invitation_id and status='accepted';
-end $;
+end $$;
 revoke all on function public.manager_mark_support_driver_assigned(uuid,uuid) from public;
 grant execute on function public.manager_mark_support_driver_assigned(uuid,uuid) to authenticated;
 
-do $
+do $$
 begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime'
    and schemaname='public' and tablename='branch_support_request_drivers') then
