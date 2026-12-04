@@ -304,6 +304,85 @@ create policy branch_support_driver_read on public.branch_support_request_driver
      where r.id=request_id and (public.is_branch_manager(r.source_branch_id) or public.is_branch_manager(r.target_branch_id)))
  );
 
+-- Enforce branch ownership at the database boundary, not only in the web form.
+create or replace function public.validate_assignment_home_branch()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare v_home uuid;
+begin
+ if not public.is_manager() then raise exception 'manager_only'; end if;
+ select home_branch_id into v_home from public.drivers where id=new.driver_id and is_active;
+ if v_home is null then raise exception 'driver_home_branch_not_configured'; end if;
+ if new.dispatch_branch_id is null then raise exception 'dispatch_branch_required'; end if;
+ if new.shift_id is null or not exists(
+   select 1 from public.shifts s
+   where s.id=new.shift_id and s.driver_id=new.driver_id and s.status='active' and s.branch_id=v_home
+ ) then raise exception 'driver_active_home_branch_shift_required'; end if;
+ if v_home<>new.dispatch_branch_id and not exists(
+   select 1 from public.branch_support_request_drivers i
+   join public.branch_support_requests r on r.id=i.request_id
+   where i.driver_id=new.driver_id and i.status='accepted'
+     and r.status='approved' and r.source_branch_id=new.dispatch_branch_id
+     and r.target_branch_id=v_home
+ ) then raise exception 'accepted_cross_branch_support_invitation_required'; end if;
+ return new;
+end $$;
+revoke all on function public.validate_assignment_home_branch() from public;
+create trigger assignments_validate_home_branch
+before insert or update of driver_id,shift_id,dispatch_branch_id on public.assignments
+for each row execute function public.validate_assignment_home_branch();
+
+create or replace function public.validate_assignment_stop_branch()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare v_dispatch uuid; declare v_home uuid; declare v_serving uuid;
+begin
+ select a.dispatch_branch_id,d.home_branch_id,o.serving_branch_id
+ into v_dispatch,v_home,v_serving
+ from public.assignments a
+ join public.drivers d on d.id=a.driver_id
+ join public.orders o on o.id=new.order_id
+ where a.id=new.assignment_id;
+ if not found then raise exception 'assignment_order_or_driver_not_found'; end if;
+ if v_dispatch is null or v_serving is distinct from v_dispatch then
+   raise exception 'order_and_assignment_branch_must_match';
+ end if;
+ if v_home<>v_dispatch and not exists(
+   select 1 from public.branch_support_request_drivers i
+   join public.branch_support_requests r on r.id=i.request_id
+   where i.driver_id=(select driver_id from public.assignments where id=new.assignment_id)
+     and i.status='accepted' and r.status='approved'
+     and r.source_branch_id=v_dispatch and r.target_branch_id=v_home
+     and r.order_id=new.order_id
+ ) then raise exception 'support_invitation_must_match_exact_order'; end if;
+ return new;
+end $$;
+revoke all on function public.validate_assignment_stop_branch() from public;
+create trigger assignment_stops_validate_branch
+before insert or update of assignment_id,order_id on public.assignment_stops
+for each row execute function public.validate_assignment_stop_branch();
+
+create or replace function public.mark_support_invitation_assigned_from_stop()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare v_home uuid; declare v_dispatch uuid;
+begin
+ select d.home_branch_id,a.dispatch_branch_id into v_home,v_dispatch
+ from public.assignments a join public.drivers d on d.id=a.driver_id
+ where a.id=new.assignment_id;
+ if v_home is distinct from v_dispatch then
+   update public.branch_support_request_drivers i
+   set status='assigned',responded_at=coalesce(responded_at,now())
+   from public.branch_support_requests r
+   where i.request_id=r.id and i.driver_id=(select driver_id from public.assignments where id=new.assignment_id)
+     and i.status='accepted' and r.status='approved'
+     and r.source_branch_id=v_dispatch and r.target_branch_id=v_home and r.order_id=new.order_id;
+   if not found then raise exception 'accepted_support_invitation_not_found_for_assignment'; end if;
+ end if;
+ return new;
+end $$;
+revoke all on function public.mark_support_invitation_assigned_from_stop() from public;
+create trigger assignment_stops_mark_support_assigned
+after insert on public.assignment_stops
+for each row execute function public.mark_support_invitation_assigned_from_stop();
+
 -- Record the final manual dispatch of an accepted support invitation.
 create or replace function public.manager_mark_support_driver_assigned(
  p_invitation_id uuid,p_assignment_id uuid
@@ -314,7 +393,7 @@ begin
  select r,s.driver_id into v_request,v_driver
  from public.branch_support_requests r
  join public.branch_support_request_drivers s on s.request_id=r.id
- where s.id=p_invitation_id and s.status='accepted' for update of s;
+ where s.id=p_invitation_id and s.status in ('accepted','assigned') for update of s;
  if not found then raise exception 'accepted_support_invitation_required'; end if;
  if not public.is_branch_manager(v_request.source_branch_id) then raise exception 'source_branch_manager_required'; end if;
  if not exists(
@@ -324,7 +403,7 @@ begin
      and a.dispatch_branch_id=v_request.source_branch_id and st.order_id=v_request.order_id
  ) then raise exception 'assignment_does_not_match_support_request'; end if;
  update public.branch_support_request_drivers set status='assigned'
- where id=p_invitation_id and status='accepted';
+ where id=p_invitation_id and status in ('accepted','assigned');
 end $$;
 revoke all on function public.manager_mark_support_driver_assigned(uuid,uuid) from public;
 grant execute on function public.manager_mark_support_driver_assigned(uuid,uuid) to authenticated;
