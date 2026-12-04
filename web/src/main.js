@@ -319,9 +319,10 @@ async function newAssignment() {
 }
 function showJob(id) {
   const a=state.jobs.find(x=>x.id===id);if(!a)return;
-  const cancelControl=a.status==='offered'
-    ? '<label>دلیل لغو فراخوان<input id="cancel-reason" required placeholder="دلیل لغو را ثبت کنید"></label><button id="cancel-offer" class="danger">لغو فراخوان و آزادسازی سفارش‌ها</button>'
-    : '<p class="muted">تغییر وضعیت تحویل، بازگشت و پایان مأموریت فقط از اپ پیک ثبت می‌شود.</p>';
+  const canCancel=['offered','accepted'].includes(a.status)&&(a.assignment_stops||[]).every(s=>s.status==='pending');
+  const cancelControl=canCancel
+    ? '<label>دلیل لغو<input id="cancel-reason" required placeholder="دلیل لغو را ثبت کنید"></label><button id="cancel-offer" class="danger">لغو مأموریت پیش از شروع و آزادسازی سفارش‌ها</button>'
+    : '<p class="muted">پس از شروع مسیر، وضعیت تحویل، بازگشت و تکمیل فقط از اپ پیک ثبت می‌شود.</p>';
   modal('جزئیات مأموریت '+id.slice(0,8),
     '<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وسیله: '+vehicleLabel(a.vehicles?.vehicle_type)+' | وضعیت: '+esc(status[a.status]||a.status)+'</p><p>وزن بار: '+(a.cargo_weight_kg??'—')+' کیلوگرم | حجم: '+(a.cargo_volume_l??'—')+' لیتر</p>'+
     table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+
