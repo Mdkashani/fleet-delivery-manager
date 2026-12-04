@@ -327,8 +327,11 @@ begin
  return new;
 end $$;
 revoke all on function public.validate_assignment_home_branch() from public;
-create trigger assignments_validate_home_branch
-before insert or update of driver_id,shift_id,dispatch_branch_id on public.assignments
+create trigger assignments_validate_home_branch_insert
+before insert on public.assignments
+for each row execute function public.validate_assignment_home_branch();
+create trigger assignments_validate_home_branch_update
+before update of driver_id,shift_id,dispatch_branch_id on public.assignments
 for each row execute function public.validate_assignment_home_branch();
 
 create or replace function public.validate_assignment_stop_branch()
@@ -356,8 +359,11 @@ begin
  return new;
 end $$;
 revoke all on function public.validate_assignment_stop_branch() from public;
-create trigger assignment_stops_validate_branch
-before insert or update of assignment_id,order_id on public.assignment_stops
+create trigger assignment_stops_validate_branch_insert
+before insert on public.assignment_stops
+for each row execute function public.validate_assignment_stop_branch();
+create trigger assignment_stops_validate_branch_update
+before update of assignment_id,order_id on public.assignment_stops
 for each row execute function public.validate_assignment_stop_branch();
 
 create or replace function public.mark_support_invitation_assigned_from_stop()
