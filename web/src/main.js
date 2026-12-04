@@ -127,7 +127,7 @@ function initFleetMap() {
     const color=kind==='motorcycle'?'#dc2626':kind==='pickup'?'#111827':'#6b7280';
     const coords=points.map(p=>[Number(p.lat),Number(p.lng)]);
     const line=window.L.polyline(coords,{color,weight:3,opacity:.58,lineJoin:'round'}).addTo(map);
-    line.bindPopup('<b>'+esc(d.full_name)+'</b><br>تاریخچه مسیر این شیفت · '+num(points.length)+' نقطه');
+    line.bindPopup('<b>'+esc(d.full_name)+'</b><br>آخرین نقاط ثبت‌شده این شیفت · '+num(points.length)+' نقطه');
     bounds.push(...coords);
   });
   Object.values(latest).forEach(p=>{
