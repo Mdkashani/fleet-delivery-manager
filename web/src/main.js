@@ -128,7 +128,7 @@ function assignmentsView() {
       const d=state.drivers.find(x=>x.id===i.driver_id);
       return (d?.full_name||'پیک')+' · '+({invited:'دعوت‌شده',accepted:'پذیرفته',declined:'رد کرده',assigned:'تخصیص‌یافته',expired:'منقضی'}[i.status]||i.status);
     }).join('، ')||'هنوز پیکی دعوت نشده';
-    const actions=r.status==='pending'?button('تأیید / رد درخواست','review-support:'+r.id):r.status==='approved'?button('دعوت پیک‌های شعبه مقصد','invite-support:'+r.id):'—';
+    const actions=r.status==='pending'?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):r.status==='approved'?button('دعوت پیک‌های شعبه مقصد','invite-support:'+r.id):'—';
     return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
   });
   return '<div class="toolbar"><p>تخصیص عادی فقط از صف شعبه مسئول انجام می‌شود.</p>'+button('ساخت مأموریت','new-assignment','primary')+button('درخواست پشتیبانی از شعبه دیگر','new-support-request')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>درخواست‌ها و پشتیبانی بین‌شعبه‌ای</h2><p>درخواست تا زمان تأیید مدیر شعبه مقصد قابل دعوت نیست. قبول دعوت نیز تخصیص مأموریت محسوب نمی‌شود.</p>'+table(['سفارش','شعبه درخواست‌دهنده','شعبه مقصد','تعداد پیک','بار','وضعیت','پاسخ پیک‌ها','اقدام'],requestRows)+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
@@ -350,9 +350,9 @@ async function newSupportRequest() {
       if(error)throw error;
     });
 }
-async function reviewSupport(id) {
-  const approve=confirm('درخواست پشتیبانی تأیید شود؟ برای رد درخواست، گزینه لغو را بزنید.');
-  const note=prompt(approve?'یادداشت تأیید (اختیاری)':'علت رد درخواست (اختیاری)')||'';
+async function reviewSupport(id,approve) {
+  const note=prompt(approve?'یادداشت تأیید (اختیاری)':'علت رد درخواست (اختیاری)');
+  if(note===null)return;
   const {error}=await db.rpc('manager_review_branch_support',{p_request_id:id,p_approve:approve,p_note:note});
   if(error){notice('تصمیم مدیر ثبت نشد: '+error.message,true);return;}
   await refresh();notice(approve?'درخواست تأیید شد. اکنون اپراتور شعبه درخواست‌دهنده می‌تواند پیک دعوت کند.':'درخواست پشتیبانی رد شد.');
@@ -381,7 +381,8 @@ async function action(key) {
   if(key.startsWith('edit-order:'))return editOrder(key.split(':')[1]);
   if(key==='new-assignment')return newAssignment();
   if(key==='new-support-request')return newSupportRequest();
-  if(key.startsWith('review-support:'))return reviewSupport(key.split(':')[1]);
+  if(key.startsWith('review-support-approve:'))return reviewSupport(key.split(':')[1],true);
+  if(key.startsWith('review-support-reject:'))return reviewSupport(key.split(':')[1],false);
   if(key.startsWith('invite-support:'))return inviteSupport(key.split(':')[1]);
   if(key==='closeout-today')return closeoutToday();
   if(key==='new-vehicle')return editVehicle();
