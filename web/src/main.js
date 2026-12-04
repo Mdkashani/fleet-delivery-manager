@@ -318,9 +318,30 @@ async function newAssignment() {
 }
 function showJob(id) {
   const a=state.jobs.find(x=>x.id===id);if(!a)return;
-  modal('جزئیات مأموریت '+id.slice(0,8),'<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وسیله: '+vehicleLabel(a.vehicles?.vehicle_type)+' | وضعیت: '+esc(status[a.status]||a.status)+'</p><p>وزن بار: '+(a.cargo_weight_kg??'—')+' کیلوگرم | حجم: '+(a.cargo_volume_l??'—')+' لیتر</p>'+table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+selectField('وضعیت مأموریت','job-status',['offered','accepted','in_progress','returning','completed','cancelled'].map(k=>[k,status[k]]),a.status)+'<label>یادداشت مدیر<input id="job-note" placeholder="توضیح تغییر وضعیت"></label><button id="save-job" class="primary">ثبت وضعیت</button>');
-  const resolve=$('#resolve-vehicle');if(resolve)resolve.onclick=async()=>{const vehicleId=$('#modal select[name="replacement-vehicle"]').value;if(!vehicleId){notice('وسیله جایگزین را انتخاب کنید.',true);return;}const {error}=await db.from('assignments').update({vehicle_id:vehicleId,vehicle_change_requested:false,vehicle_change_note:null}).eq('id',id);if(error){notice(error.message,true);return;}await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_approved_vehicle_change',event_data:{vehicle_id:vehicleId}});$('#modal').remove();await refresh();notice('وسیله مأموریت تغییر کرد.');};
-  $('#save-job').onclick=async()=>{const next=$('#modal select').value;const patch={status:next};if(next==='completed')patch.completed_at=new Date().toISOString();if(next==='returning')patch.returned_at=new Date().toISOString();if(next==='in_progress')patch.started_at=new Date().toISOString();const {error}=await db.from('assignments').update(patch).eq('id',id);if(error){notice(error.message,true);return;}await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_assignment_status_changed',event_data:{from:a.status,to:next,note:$('#job-note').value}});$('#modal').remove();await refresh();notice('وضعیت مأموریت به‌روزرسانی شد.');};
+  const cancelControl=a.status==='offered'
+    ? '<label>دلیل لغو فراخوان<input id="cancel-reason" required placeholder="دلیل لغو را ثبت کنید"></label><button id="cancel-offer" class="danger">لغو فراخوان و آزادسازی سفارش‌ها</button>'
+    : '<p class="muted">تغییر وضعیت تحویل، بازگشت و پایان مأموریت فقط از اپ پیک ثبت می‌شود.</p>';
+  modal('جزئیات مأموریت '+id.slice(0,8),
+    '<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وسیله: '+vehicleLabel(a.vehicles?.vehicle_type)+' | وضعیت: '+esc(status[a.status]||a.status)+'</p><p>وزن بار: '+(a.cargo_weight_kg??'—')+' کیلوگرم | حجم: '+(a.cargo_volume_l??'—')+' لیتر</p>'+
+    table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+
+    cancelControl);
+  const resolve=$('#resolve-vehicle');
+  if(resolve)resolve.onclick=async()=>{
+    const vehicleId=$('#modal select[name="replacement-vehicle"]').value;
+    if(!vehicleId){notice('وسیله جایگزین را انتخاب کنید.',true);return;}
+    const {error}=await db.from('assignments').update({vehicle_id:vehicleId,vehicle_change_requested:false,vehicle_change_note:null}).eq('id',id);
+    if(error){notice(error.message,true);return;}
+    await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_approved_vehicle_change',event_data:{vehicle_id:vehicleId}});
+    $('#modal').remove();await refresh();notice('وسیله مأموریت تغییر کرد.');
+  };
+  const cancel=$('#cancel-offer');
+  if(cancel)cancel.onclick=async()=>{
+    const reason=$('#cancel-reason').value.trim();
+    if(!reason){notice('دلیل لغو را ثبت کنید.',true);return;}
+    const {error}=await db.rpc('manager_cancel_offered_assignment',{p_assignment_id:id,p_reason:reason});
+    if(error){notice(error.message,true);return;}
+    $('#modal').remove();await refresh();notice('فراخوان لغو شد و سفارش‌ها به صف آماده تخصیص برگشتند.');
+  };
 }
 async function saveAlert(id) {
   const next=document.querySelector('[data-alert="'+id+'"]').value;
