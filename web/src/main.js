@@ -168,7 +168,7 @@ function overview() {
 }
 function driversView() {
   const managers=state.branchManagers.map(m=>{const p=state.profiles.find(x=>x.id===m.user_id);return '<tr><td>'+esc(p?.full_name||m.user_id.slice(0,8))+'</td><td>'+esc(p?.phone||'—')+'</td><td>'+esc(m.branches?.name||'—')+'</td><td>'+ (m.is_active?'فعال':'غیرفعال')+'</td><td>'+button(m.is_active?'غیرفعال‌کردن':'فعال‌کردن','toggle-branch-manager:'+m.branch_id+':'+m.user_id+':'+(!m.is_active))+'</td></tr>';});
-  const branchRows=state.branches.map(b=>'<tr><td><b>'+esc(b.name)+'</b><small>'+(b.dispatch_enabled?'فعال برای اعزام':'توقف اعزام')+'</small></td><td>'+esc(b.phone||'۱۸۹۹')+'</td><td>'+(b.latitude==null?'ثبت‌نشده':num(b.latitude.toFixed(6))+' , '+num(b.longitude.toFixed(6)))+'</td><td>'+num(b.radius_m)+' متر</td><td>'+button(b.dispatch_enabled?'توقف اعزام':'فعال‌کردن اعزام','toggle-branch-dispatch:'+b.id+':'+(!b.dispatch_enabled))+' '+button('تنظیم مختصات','edit-branch:'+b.id)+'</td></tr>');
+  const branchRows=state.branches.map(b=>'<tr><td><b>'+esc(b.name)+'</b><small>'+(b.dispatch_enabled?'آماده اعزام':'اعزام غیرفعال')+'</small></td><td>'+esc(b.phone||'۱۸۹۹')+'</td><td>'+(b.latitude==null?'ثبت‌نشده':num(b.latitude.toFixed(6))+' , '+num(b.longitude.toFixed(6)))+'</td><td>'+num(b.radius_m)+' متر</td><td><label class="branch-dispatch-toggle"><input type="checkbox" data-branch-dispatch="'+b.id+'" '+(b.dispatch_enabled?'checked':'')+' aria-label="فعال‌سازی اعزام از '+esc(b.name)+'"><span>اعزام فعال</span></label> '+button('تنظیم مختصات','edit-branch:'+b.id)+'</td></tr>');
   return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','حساب اپ','وضعیت عملیاتی','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><h2>شعبه‌ها و محدوده GPS</h2><p>تا زمان ثبت مختصات واقعی، اعلام حضور در شعبه و تشخیص نزدیک‌ترین شعبه مجاز نیست.</p>'+table(['شعبه و وضعیت اعزام','تلفن','مختصات','شعاع مجاز','عملیات'],branchRows)+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
 }
 function customersView() {
@@ -272,6 +272,7 @@ function render() {
   const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
   document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
+  document.querySelectorAll('[data-branch-dispatch]').forEach(input=>input.onchange=()=>toggleBranchDispatch(input.dataset.branchDispatch,input.checked));
 }
 function modal(title,body) {
   const old=$('#modal'); if(old)old.remove();
