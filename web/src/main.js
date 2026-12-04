@@ -58,7 +58,8 @@ async function load() {
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
     db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500),
-    db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),\n    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
+    db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
+    db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,started_at,status').eq('status','active'),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100)
   ]);
@@ -165,7 +166,7 @@ function csvExport(kind) {
   const csv='\uFEFF'+data.rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=data.name;a.click();URL.revokeObjectURL(url);
 }
-\nfunction render() {
+function render() {
   const titles={overview:'داشبورد عملیات',drivers:'پیک‌ها',customers:'مشتریان',orders:'سفارش‌ها',assignments:'فراخوان و مأموریت‌ها',routes:'مسیر و هشدار',earnings:'حساب شبانه پیک‌ها',vehicles:'وسایل نقلیه',rates:'تعرفه مسیر',reports:'گزارش‌ها'};
   $('#title').textContent=titles[state.tab];
   if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
@@ -266,7 +267,10 @@ async function action(key) {
   if(key.startsWith('edit-order:'))return editOrder(key.split(':')[1]);
   if(key==='new-assignment')return newAssignment();
   if(key==='closeout-today')return closeoutToday();
-  if(key==='new-vehicle')return editVehicle();\n  if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);\n  if(key==='new-rate')return newRate();\n  if(key.startsWith('export-'))return csvExport(key.slice(7));
+  if(key==='new-vehicle')return editVehicle();
+  if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);
+  if(key==='new-rate')return newRate();
+  if(key.startsWith('export-'))return csvExport(key.slice(7));
   if(key.startsWith('show-job:'))return showJob(key.split(':')[1]);
   if(key.startsWith('save-alert:')){try{await saveAlert(key.split(':')[1]);}catch(e){notice(e.message,true);}return;}
 }
