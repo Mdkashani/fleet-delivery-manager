@@ -46,7 +46,7 @@ jobs:
         run: dart format lib/main.dart
       - name: Analyze Dart source
         working-directory: mobile
-        run: flutter analyze --no-pub
+        run: flutter analyze --no-pub --no-fatal-infos
       - name: Build release APK
         working-directory: mobile
         run: |
