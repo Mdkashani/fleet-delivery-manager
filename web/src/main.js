@@ -51,7 +51,7 @@ function shell() {
 async function load() {
   state.error = '';
   const queries = await Promise.all([
-    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,created_at').order('full_name'),
+    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,dispatch_rank,last_dispatch_at,created_at').order('full_name'),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
     db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
     db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone)))').order('created_at',{ascending:false}).limit(300),
@@ -86,7 +86,7 @@ function orderRows() {
   return state.orders.filter(o=>!q || [o.order_number,o.customers?.full_name,o.customers?.phone].some(v=>String(v||'').toLowerCase().includes(q))).map(o=>'<tr><td><b>'+esc(o.order_number)+'</b></td><td>'+esc(o.customers?.full_name||'—')+'<small>'+esc(o.customers?.phone||'')+'</small></td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status]||o.status)+'</td><td>'+esc(o.time_window_start?new Date(o.time_window_start).toLocaleString('fa-IR'):'—')+'</td><td>'+button('ویرایش','edit-order:'+o.id)+'</td></tr>');
 }
 function assignmentRows() {
-  return state.jobs.map(a=>'<tr><td>'+esc(a.id.slice(0,8))+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(status[a.status]||a.status)+'</td><td>'+num((a.assignment_stops||[]).length)+'</td><td>'+num((a.assignment_stops||[]).filter(s=>s.status==='delivered').length)+'</td><td>'+button('جزئیات','show-job:'+a.id)+'</td></tr>');
+  return state.jobs.map(a=>'<tr><td>'+esc(a.id.slice(0,8))+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(vehicleLabel(a.vehicles?.vehicle_type))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td>'+num((a.assignment_stops||[]).length)+'</td><td>'+num((a.assignment_stops||[]).filter(s=>s.status==='delivered').length)+'</td><td>'+etaLabel(a)+'</td><td>'+button('جزئیات','show-job:'+a.id)+'</td></tr>');
 }
 function vehicleLabel(type) { return ({motorcycle:'موتور',pickup:'وانت',van:'ون',other:'سایر'})[type]||'تعیین‌نشده'; }
 function etaLabel(a) { if(!a.route_eta_seconds||!a.started_at)return '—'; return new Date(new Date(a.started_at).getTime()+a.route_eta_seconds*1000).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}); }
@@ -133,7 +133,7 @@ function editVehicle(id) {
     selectField('نوع وسیله','vehicle_type',[['motorcycle','موتورسیکلت'],['pickup','وانت'],['van','ون'],['other','سایر']],v.vehicle_type||'motorcycle')+
     field('شماره پلاک','plate_number',v.plate_number||'')+field('عنوان/مدل','label',v.label||'')+
     selectField('وضعیت','is_active',[['true','فعال'],['false','غیرفعال']],String(v.is_active!==false)),
-    f=>saveRow('vehicles',id,{driver_id:f.get('driver_id'),vehicle_type:f.get('vehicle_type'),plate_number:f.get('plate_number').trim()||null,label:f.get('label').trim()||null,is_active:f.get('is_active')==='true'}));
+    f=>saveRow('vehicles',id,{driver_id:f.get('driver_id'),vehicle_type:f.get('vehicle_type'),plate_number:f.get('plate_number').trim()||null,label:f.get('label').trim()||null,is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
 }
 function ratesView() {
   return '<div class="toolbar"><p>تعرفه اختصاصی هر پیک و کد مسیر با بازه اعتبار</p>'+button('تعریف تعرفه','new-rate','primary')+'</div><div class="panel"><h2>تعرفه‌های ثبت‌شده</h2>'+table(['پیک','کد مسیر','مبلغ','شروع اعتبار','پایان اعتبار'],state.rates.map(r=>'<tr><td>'+esc(state.drivers.find(d=>d.id===r.driver_id)?.full_name||'—')+'</td><td>'+esc(r.route_code)+'</td><td>'+money(r.amount_toman)+'</td><td>'+esc(r.valid_from)+'</td><td>'+esc(r.valid_until||'بدون پایان')+'</td></tr>'))+'</div>';
@@ -162,6 +162,7 @@ function csvExport(kind) {
   if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
   const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,vehicles:vehiclesView,rates:ratesView,reports:reportsView,earnings:earningsView};
   $('#view').innerHTML=views[state.tab]();
+  if(state.tab==='overview')initFleetMap();
   if(state.tab==='overview')initFleetMap();
   const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
   document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);
@@ -210,27 +211,35 @@ function editOrder(id) {
     async f=>{const data={order_number:f.get('order_number').trim(),customer_id:f.get('customer_id'),package_count:Number(f.get('package_count')),time_window_start:f.get('time_window_start')?new Date(f.get('time_window_start')).toISOString():null,time_window_end:f.get('time_window_end')?new Date(f.get('time_window_end')).toISOString():null,status:f.get('status'),delivery_notes:f.get('delivery_notes').trim()||null};if(!Number.isInteger(data.package_count)||data.package_count<1)throw Error('تعداد بسته باید عدد صحیح مثبت باشد.');if(data.time_window_start&&data.time_window_end&&data.time_window_end<data.time_window_start)throw Error('پایان بازه تحویل نمی‌تواند قبل از شروع باشد.');await saveRow('orders',id,data);});
 }
 function newAssignment() {
-  const drivers=state.drivers.filter(d=>d.is_active && ['present','available'].includes(d.operational_status));
+  const drivers=state.drivers.filter(d=>d.is_active&&['present','available'].includes(d.operational_status)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
   const orders=state.orders.filter(o=>o.status==='ready');
-  if(!drivers.length||!orders.length){notice('برای ساخت مأموریت، حداقل یک پیک حاضر/آزاد و یک سفارش آماده لازم است.',true);return;}
-  const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')]);
+  if(!drivers.length||!orders.length){notice('برای تخصیص، پیک حاضر و سفارش آماده لازم است.',true);return;}
+  const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')+' · اولویت '+(d.dispatch_rank??100)]);
   const orderFields=orders.map(o=>'<label class="check-row"><input type="checkbox" name="orders" value="'+o.id+'"><span>'+esc(o.order_number)+' | '+esc(o.customers?.full_name||'مشتری')+' | '+num(o.package_count)+' بسته</span></label>').join('');
-  formModal('ساخت مأموریت و تخصیص پیک',selectField('پیک مسئول','driver_id',driverOptions)+ '<fieldset><legend>سفارش‌های مأموریت</legend>'+orderFields+'</fieldset>',
+  const vehicleFields=state.vehicles.filter(v=>v.is_active).map(v=>[v.id,vehicleLabel(v.vehicle_type)+' — '+(v.plate_number||v.label||'بدون پلاک')]);
+  formModal('فراخوان پیک و تعیین وسیله','<p class="form-hint">فهرست بر اساس اولویت نوبت مرتب شده است؛ انتخاب نهایی همیشه با مسئول است. برای بار سنگین می‌توانید پیک دیگری را دستی انتخاب کنید.</p>'+selectField('پیک مسئول','driver_id',driverOptions)+selectField('وسیله این مأموریت','vehicle_id',vehicleFields)+field('وزن بار (کیلوگرم)','cargo_weight_kg','','number',false,'min="0" step="0.1"')+field('حجم بار (لیتر)','cargo_volume_l','','number',false,'min="0" step="1"')+field('توضیح بار','cargo_notes')+'<fieldset><legend>سفارش‌های این مأموریت</legend>'+orderFields+'</fieldset>',
     async f=>{
       const selected=f.getAll('orders');if(!selected.length)throw Error('حداقل یک سفارش انتخاب کنید.');
-      const driver=drivers.find(d=>d.id===f.get('driver_id'));
-      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,status:'offered'}).select('id').single();if(error)throw error;
-      const stops=selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'}));
-      const {error:se}=await db.from('assignment_stops').insert(stops);
+      const driver=drivers.find(d=>d.id===f.get('driver_id'));if(!driver)throw Error('پیک انتخاب‌شده معتبر نیست.');
+      const vehicle=state.vehicles.find(v=>v.id===f.get('vehicle_id')&&v.is_active);if(!vehicle)throw Error('وسیله نقلیه مأموریت را مشخص کنید.');
+      if(vehicle.driver_id!==driver.id)throw Error('وسیله انتخابی باید در پرونده همین پیک ثبت شده باشد.');
+      const weight=f.get('cargo_weight_kg')?Number(f.get('cargo_weight_kg')):null,volume=f.get('cargo_volume_l')?Number(f.get('cargo_volume_l')):null;
+      if(weight!==null&&(!Number.isFinite(weight)||weight<0))throw Error('وزن بار معتبر نیست.');
+      if(volume!==null&&(!Number.isFinite(volume)||volume<0))throw Error('حجم بار معتبر نیست.');
+      if(vehicle.vehicle_type==='motorcycle'&&((weight??0)>35||(volume??0)>120))throw Error('بار سنگین/حجیم است؛ وانت را انتخاب کنید.');
+      const shift=state.shifts.find(s=>s.driver_id===driver.id);
+      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,shift_id:shift?.id||null,vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,cargo_notes:f.get('cargo_notes').trim()||null,status:'offered'}).select('id').single();if(error)throw error;
+      const {error:se}=await db.from('assignment_stops').insert(selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'})));
       if(se){await db.from('assignments').delete().eq('id',a.id);throw se;}
       const {error:oe}=await db.from('orders').update({status:'assigned'}).in('id',selected);
       if(oe){await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw oe;}
-      await db.from('drivers').update({operational_status:'assigned'}).eq('id',driver.id);
+      await db.from('drivers').update({operational_status:'assigned',last_dispatch_at:new Date().toISOString()}).eq('id',driver.id);
+      await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:driver.id,assignment_id:a.id,event_type:'manager_manual_dispatch',event_data:{vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,order_ids:selected}});
     });
 }
 function showJob(id) {
   const a=state.jobs.find(x=>x.id===id);if(!a)return;
-  modal('جزئیات مأموریت '+id.slice(0,8),'<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وضعیت: '+esc(status[a.status]||a.status)+'</p>'+table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+selectField('وضعیت مأموریت','job-status',['offered','accepted','in_progress','returning','completed','cancelled'].map(k=>[k,status[k]]),a.status)+'<label>یادداشت مدیر<input id="job-note" placeholder="توضیح تغییر وضعیت"></label><button id="save-job" class="primary">ثبت وضعیت</button>');
+  modal('جزئیات مأموریت '+id.slice(0,8),'<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وسیله: '+vehicleLabel(a.vehicles?.vehicle_type)+' | وضعیت: '+esc(status[a.status]||a.status)+'</p><p>وزن بار: '+(a.cargo_weight_kg??'—')+' کیلوگرم | حجم: '+(a.cargo_volume_l??'—')+' لیتر</p>'+table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+selectField('وضعیت مأموریت','job-status',['offered','accepted','in_progress','returning','completed','cancelled'].map(k=>[k,status[k]]),a.status)+'<label>یادداشت مدیر<input id="job-note" placeholder="توضیح تغییر وضعیت"></label><button id="save-job" class="primary">ثبت وضعیت</button>');
   $('#save-job').onclick=async()=>{const next=$('#modal select').value;const patch={status:next};if(next==='completed')patch.completed_at=new Date().toISOString();if(next==='returning')patch.returned_at=new Date().toISOString();if(next==='in_progress')patch.started_at=new Date().toISOString();const {error}=await db.from('assignments').update(patch).eq('id',id);if(error){notice(error.message,true);return;}await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_assignment_status_changed',event_data:{from:a.status,to:next,note:$('#job-note').value}});$('#modal').remove();await refresh();notice('وضعیت مأموریت به‌روزرسانی شد.');};
 }
 async function saveAlert(id) {
@@ -276,8 +285,9 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'route_earnings'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'route_alerts'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'location_pings'},refresh)
-    .on('postgres_changes'),{event:'*',schema:'public',table:'vehicles'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},refresh)
     .subscribe();
 }
 start();
