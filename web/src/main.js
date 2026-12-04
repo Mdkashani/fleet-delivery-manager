@@ -8,7 +8,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 const state = {
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], shifts: [], settlements: [], tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
+  locations: [], shifts: [], shiftHistory: [], settlements: [], attendanceMonth: new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0'), tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
@@ -64,13 +64,14 @@ async function load() {
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
+    db.from('shifts').select('id,driver_id,branch_id,started_at,ended_at,status,checkin_lat,checkin_lng,checkout_lat,checkout_lng,drivers(full_name)').order('started_at',{ascending:false}).limit(3000),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
     db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,review_reason_code,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
     db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200)
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
+  [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.shiftHistory,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
   const preferredBranch = state.branches.find(b => b.id === state.activeBranchId)
     || state.branches.find(b => b.id === localStorage.getItem('fleet-active-branch'))
     || state.branches.find(b => b.code === 'branch_1')
@@ -241,15 +242,41 @@ function newRate() {
   formModal('تعریف تعرفه مسیر',selectField('پیک','driver_id',state.drivers.map(d=>[d.id,d.full_name]))+field('کد مسیر','route_code','','text',true)+field('مبلغ (تومان)','amount_toman','','number',true,'min="0" step="1000"')+field('شروع اعتبار','valid_from',new Date().toISOString().slice(0,10),'date',true)+field('پایان اعتبار','valid_until','','date'),
     async f=>{const amount=Number(f.get('amount_toman'));if(!Number.isSafeInteger(amount)||amount<0)throw Error('مبلغ باید عدد صحیح و غیرمنفی باشد.');const {error}=await db.from('driver_route_rates').insert({driver_id:f.get('driver_id'),route_code:f.get('route_code').trim(),amount_toman:amount,valid_from:f.get('valid_from'),valid_until:f.get('valid_until')||null,created_by:(await db.auth.getUser()).data.user.id});if(error)throw error;});
 }
+function monthKey(value) {
+  const d=new Date(value);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
+function attendanceRows() {
+  const rows=state.shiftHistory.filter(s=>monthKey(s.started_at)===state.attendanceMonth&&(!state.activeBranchId||s.branch_id===state.activeBranchId));
+  return rows;
+}
+function attendanceSummary() {
+  const rows=attendanceRows(), now=Date.now();
+  return state.drivers.filter(d=>!state.activeBranchId||d.home_branch_id===state.activeBranchId).map(d=>{
+    const own=rows.filter(s=>s.driver_id===d.id);
+    const minutes=own.reduce((sum,s)=>sum+Math.max(0,((s.ended_at?new Date(s.ended_at).getTime():now)-new Date(s.started_at).getTime())/60000),0);
+    return {driver:d,days:new Set(own.map(s=>new Date(s.started_at).toDateString())).size,count:own.length,minutes,last:own[0]?.started_at||null};
+  }).sort((a,b)=>b.minutes-a.minutes||a.driver.full_name.localeCompare(b.driver.full_name,'fa'));
+}
+function attendanceDuration(s) {
+  const end=s.ended_at?new Date(s.ended_at).getTime():Date.now();
+  const mins=Math.max(0,Math.floor((end-new Date(s.started_at).getTime())/60000));
+  return Math.floor(mins/60)+' ساعت و '+(mins%60)+' دقیقه';
+}
 function reportsView() {
-  return '<div class="panel"><h2>گزارش‌های عملیاتی</h2><p>خروجی CSV بر اساس اطلاعات بارگذاری‌شده در پنل تولید می‌شود. برای گزارش حسابداری قطعی، داده‌ها باید با تسویه‌های واقعی تطبیق داده شوند.</p><div class="toolbar">'+button('خروجی پیک‌ها','export-drivers','primary')+button('خروجی سفارش‌ها','export-orders')+button('خروجی مالی','export-earnings')+button('خروجی مأموریت‌ها','export-assignments')+'</div></div><div class="stats">'+stat('سفارش ثبت‌شده',num(state.orders.length))+stat('مأموریت ثبت‌شده',num(state.jobs.length))+stat('رکورد مالی',num(state.earnings.length))+'</div>';
+  const summaries=attendanceSummary(), rows=attendanceRows();
+  const totalMinutes=summaries.reduce((n,x)=>n+x.minutes,0);
+  const totalShifts=rows.length;
+  const detail=rows.map(s=>'<tr><td>'+esc(s.drivers?.full_name||state.drivers.find(d=>d.id===s.driver_id)?.full_name||'—')+'</td><td>'+new Date(s.started_at).toLocaleDateString('fa-IR')+'</td><td>'+new Date(s.started_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(s.ended_at?new Date(s.ended_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}):'<span class="ok">شیفت فعال</span>')+'</td><td>'+attendanceDuration(s)+'</td><td>'+esc(state.branches.find(b=>b.id===s.branch_id)?.name||'—')+'</td></tr>').join('');
+  return '<div class="panel"><div class="panel-heading"><h2>گزارش حضور ماهانه پیک‌ها</h2><label>ماه گزارش <input id="attendance-month" type="month" value="'+esc(state.attendanceMonth)+'"></label></div><p>ساعت حضور از زمان فشردن «اعلام حضور» در محدوده شعبه ثبت می‌شود. مدت شیفت از اختلاف زمان ورود و پایان شیفت محاسبه می‌شود؛ شیفت باز تا زمان فعلی محاسبه شده است.</p><div class="stats">'+stat('تعداد شیفت‌ها',num(totalShifts))+stat('پیک‌های دارای حضور',num(summaries.filter(x=>x.count).length))+stat('مجموع ساعت حضور',num(Math.floor(totalMinutes/60))+' ساعت')+'</div><div class="toolbar">'+button('دریافت CSV حضور ماهانه','export-attendance','primary')+button('خروجی پیک‌ها','export-drivers')+button('خروجی سفارش‌ها','export-orders')+button('خروجی مالی','export-earnings')+button('خروجی مأموریت‌ها','export-assignments')+'</div></div><div class="panel"><h2>خلاصه عملکرد هر پیک</h2>'+table(['پیک','روزهای حضور','تعداد شیفت','مجموع کارکرد','آخرین ورود'],summaries.map(x=>'<tr><td><b>'+esc(x.driver.full_name)+'</b></td><td>'+num(x.days)+'</td><td>'+num(x.count)+'</td><td>'+Math.floor(x.minutes/60)+' ساعت و '+Math.floor(x.minutes%60)+' دقیقه</td><td>'+(x.last?new Date(x.last).toLocaleString('fa-IR'):'—')+'</td></tr>'))+'</div><div class="panel"><h2>ریز ورود و خروج‌ها</h2>'+table(['پیک','تاریخ','ساعت ورود','ساعت خروج','مدت حضور','شعبه'],detail?detail.split('</tr>').filter(Boolean).map(x=>x+'</tr>'):[])+'</div><div class="panel"><h2>سایر گزارش‌های عملیاتی</h2><p>خروجی CSV بر اساس اطلاعات بارگذاری‌شده در پنل تولید می‌شود. برای گزارش حسابداری قطعی، داده‌ها باید با تسویه‌های واقعی تطبیق داده شوند.</p></div>';
 }
 function csvExport(kind) {
   const maps={
     drivers:{name:'drivers.csv',rows:[['نام','تلفن','کد پرسنلی','وضعیت','فعال'],...state.drivers.map(d=>[d.full_name,d.phone,d.employee_code,status[d.operational_status]||d.operational_status,d.is_active?'بله':'خیر'])]},
     orders:{name:'orders.csv',rows:[['شماره سفارش','مشتری','تلفن','نشانی','بسته','وضعیت','ثبت'],...state.orders.map(o=>[o.order_number,o.customers?.full_name,o.customers?.phone,o.customers?.address,o.package_count,status[o.status]||o.status,o.created_at])]},
     earnings:{name:'earnings.csv',rows:[['پیک','شناسه مأموریت','کرایه تومان','انعام تومان','جمع تومان','تاریخ'],...state.earnings.map(e=>[state.drivers.find(d=>d.id===e.driver_id)?.full_name,e.assignment_id,e.final_amount_toman,e.tip_toman,Number(e.final_amount_toman||0)+Number(e.tip_toman||0),e.entered_at])]},
-    assignments:{name:'assignments.csv',rows:[['شناسه','پیک','وضعیت','تعداد توقف','تحویل‌شده','ثبت'],...state.jobs.map(a=>[a.id,a.drivers?.full_name,status[a.status]||a.status,(a.assignment_stops||[]).length,(a.assignment_stops||[]).filter(s=>s.status==='delivered').length,a.created_at])]}
+    assignments:{name:'assignments.csv',rows:[['شناسه','پیک','وضعیت','تعداد توقف','تحویل‌شده','ثبت'],...state.jobs.map(a=>[a.id,a.drivers?.full_name,status[a.status]||a.status,(a.assignment_stops||[]).length,(a.assignment_stops||[]).filter(s=>s.status==='delivered').length,a.created_at])]},
+    attendance:{name:'monthly-attendance-'+state.attendanceMonth+'.csv',rows:[['پیک','تاریخ','ساعت ورود','ساعت خروج','مدت حضور دقیقه','شعبه','وضعیت'],...attendanceRows().map(s=>[s.drivers?.full_name||state.drivers.find(d=>d.id===s.driver_id)?.full_name,new Date(s.started_at).toLocaleDateString('fa-IR'),new Date(s.started_at).toLocaleTimeString('fa-IR'),s.ended_at?new Date(s.ended_at).toLocaleTimeString('fa-IR'):'شیفت فعال',Math.floor(((s.ended_at?new Date(s.ended_at).getTime():Date.now())-new Date(s.started_at).getTime())/60000),state.branches.find(b=>b.id===s.branch_id)?.name,s.status])]}
   };
   const data=maps[kind];if(!data)return;
   const csv='\uFEFF'+data.rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
@@ -271,6 +298,7 @@ function render() {
   if(state.tab==='overview')initFleetMap();
   const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
   document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);
+  const attendanceMonth=$('#attendance-month');if(attendanceMonth)attendanceMonth.onchange=()=>{state.attendanceMonth=attendanceMonth.value||state.attendanceMonth;render();};
   document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
   document.querySelectorAll('[data-branch-dispatch]').forEach(input=>input.onchange=()=>toggleBranchDispatch(input.dataset.branchDispatch,input.checked));
 }
