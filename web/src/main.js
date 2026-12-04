@@ -109,7 +109,8 @@ function overview() {
 }
 function driversView() {
   const managers=state.branchManagers.map(m=>{const p=state.profiles.find(x=>x.id===m.user_id);return '<tr><td>'+esc(p?.full_name||m.user_id.slice(0,8))+'</td><td>'+esc(p?.phone||'—')+'</td><td>'+esc(m.branches?.name||'—')+'</td><td>'+ (m.is_active?'فعال':'غیرفعال')+'</td><td>'+button(m.is_active?'غیرفعال‌کردن':'فعال‌کردن','toggle-branch-manager:'+m.branch_id+':'+m.user_id+':'+(!m.is_active))+'</td></tr>';});
-  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
+  const branchRows=state.branches.map(b=>'<tr><td>'+esc(b.name)+'</td><td>'+esc(b.phone||'۱۸۹۹')+'</td><td>'+(b.latitude==null?'ثبت‌نشده':num(b.latitude.toFixed(6))+' , '+num(b.longitude.toFixed(6)))+'</td><td>'+num(b.radius_m)+' متر</td><td>'+button('تنظیم مختصات','edit-branch:'+b.id)+'</td></tr>');
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><h2>شعبه‌ها و محدوده GPS</h2><p>تا زمان ثبت مختصات واقعی، اعلام حضور در شعبه و تشخیص نزدیک‌ترین شعبه مجاز نیست.</p>'+table(['شعبه','تلفن','مختصات','شعاع مجاز','عملیات'],branchRows)+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
 }
 function customersView() {
   return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا نشانی')+'</div>'+button('افزودن مشتری','new-customer','primary')+'</div><div class="panel"><h2>دفتر مشتریان</h2>'+table(['نام مشتری','تماس','نشانی','تعداد سفارش','عملیات'],customerRows())+'</div>';
@@ -307,6 +308,18 @@ async function saveAlert(id) {
   const {error}=await db.from('route_alerts').update({status:next,reviewer_note:note,reviewer_id:user.id,reviewed_at:new Date().toISOString()}).eq('id',id);
   if(error)throw error;await refresh();notice('بررسی هشدار ثبت شد.');
 }
+async function editBranch(id) {
+  const b=state.branches.find(x=>x.id===id);if(!b)return;
+  formModal('تنظیم محدوده GPS شعبه',field('عرض جغرافیایی (Latitude)','latitude',b.latitude??'','number',true,'step="0.000001" min="-90" max="90"')+field('طول جغرافیایی (Longitude)','longitude',b.longitude??'','number',true,'step="0.000001" min="-180" max="180"')+field('شعاع مجاز (متر)','radius_m',b.radius_m||180,'number',true,'min="30" max="2000" step="1"')+field('نشانی','address',b.address||'')+field('لینک نقشه','maps_url',b.maps_url||'')+field('تلفن شعبه','phone',b.phone||'1899'),
+    async f=>{
+      const lat=Number(f.get('latitude')),lng=Number(f.get('longitude')),radius=Number(f.get('radius_m'));
+      if(!Number.isFinite(lat)||lat < -90||lat>90)throw Error('عرض جغرافیایی معتبر نیست.');
+      if(!Number.isFinite(lng)||lng < -180||lng>180)throw Error('طول جغرافیایی معتبر نیست.');
+      if(!Number.isInteger(radius)||radius<30||radius>2000)throw Error('شعاع باید بین ۳۰ تا ۲۰۰۰ متر باشد.');
+      const {error}=await db.from('branches').update({latitude:lat,longitude:lng,radius_m:radius,address:f.get('address').trim()||null,maps_url:f.get('maps_url').trim()||null,phone:f.get('phone').trim()||'1899'}).eq('id',id);
+      if(error)throw error;
+    });
+}
 async function newBranchManager() {
   if(!state.profiles.length){notice('ابتدا برای مدیر شعبه حساب کاربری بسازید و نقش آن را manager قرار دهید.',true);return;}
   formModal('تعیین مدیر شعبه',selectField('شعبه','branch_id',state.branches.map(b=>[b.id,b.name]))+selectField('حساب مدیر','user_id',state.profiles.map(p=>[p.id,p.full_name+' — '+(p.phone||'بدون تماس')])),
@@ -359,6 +372,7 @@ async function inviteSupport(id) {
 async function action(key) {
   if(key==='new-driver')return editDriver();
   if(key==='new-branch-manager')return newBranchManager();
+  if(key.startsWith('edit-branch:'))return editBranch(key.split(':')[1]);
   if(key.startsWith('toggle-branch-manager:')){const p=key.split(':');return toggleBranchManager(p[1],p[2],p[3]==='true');}
   if(key.startsWith('edit-driver:'))return editDriver(key.split(':')[1]);
   if(key==='new-customer')return editCustomer();
