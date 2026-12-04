@@ -54,7 +54,7 @@ Widget build(BuildContext c) {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xff132b3a), Color(0xff20505b)],
+                colors: [Color(0xff151515), Color(0xff2b2b2b)],
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
               ),
