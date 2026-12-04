@@ -61,7 +61,7 @@ async function load() {
     db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500),
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
-    db.from('shifts').select('id,driver_id,vehicle_id,started_at,status').eq('status','active'),
+    db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100)
   ]);
   const failed = queries.find(q => q.error);
@@ -233,30 +233,43 @@ function editOrder(id) {
     async f=>{const data={order_number:f.get('order_number').trim(),customer_id:f.get('customer_id'),package_count:Number(f.get('package_count')),time_window_start:f.get('time_window_start')?new Date(f.get('time_window_start')).toISOString():null,time_window_end:f.get('time_window_end')?new Date(f.get('time_window_end')).toISOString():null,status:f.get('status'),delivery_notes:f.get('delivery_notes').trim()||null};if(!Number.isInteger(data.package_count)||data.package_count<1)throw Error('تعداد بسته باید عدد صحیح مثبت باشد.');if(data.time_window_start&&data.time_window_end&&data.time_window_end<data.time_window_start)throw Error('پایان بازه تحویل نمی‌تواند قبل از شروع باشد.');await saveRow('orders',id,data);});
 }
 async function newAssignment() {
-  const drivers=state.drivers.filter(d=>d.is_active&&d.home_branch_id===dispatchBranch&&['present','available'].includes(d.operational_status)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
+  const ready=state.orders.filter(o=>o.status==='ready');
+  if(!ready.length){notice('سفارش آماده تخصیص وجود ندارد.',true);return;}
+  for(const order of ready){
+    if(!order.serving_branch_id){
+      const {data,error}=await db.rpc('manager_resolve_order_branch',{p_order_id:order.id});
+      if(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
+      order.serving_branch_id=data;
+    }
+  }
+  const dispatchBranch=ready[0].serving_branch_id;
+  if(!dispatchBranch){notice('شعبه مسئول سفارش تعیین نشده است.',true);return;}
   const orders=ready.filter(o=>o.serving_branch_id===dispatchBranch);
-  if(!drivers.length||!orders.length){notice('برای تخصیص، پیک حاضر و سفارش آماده لازم است.',true);return;}
+  const drivers=state.drivers.filter(d=>d.is_active&&d.home_branch_id===dispatchBranch&&['present','available'].includes(d.operational_status)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
+  if(!drivers.length){notice('در شعبه مسئول، پیک حاضر و آزاد وجود ندارد. برای کمک بین‌شعبه‌ای باید درخواست پشتیبانی ثبت و تأیید مدیر شعبه مقصد دریافت شود.',true);return;}
   const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')+' · اولویت '+(d.dispatch_rank??100)]);
   const orderFields=orders.map(o=>'<label class="check-row"><input type="checkbox" name="orders" value="'+o.id+'"><span>'+esc(o.order_number)+' | '+esc(o.customers?.full_name||'مشتری')+' | '+num(o.package_count)+' بسته</span></label>').join('');
   const vehicleFields=state.vehicles.filter(v=>v.is_active).map(v=>[v.id,vehicleLabel(v.vehicle_type)+' — '+(v.plate_number||v.label||'بدون پلاک')]);
-  formModal('فراخوان پیک و تعیین وسیله','<p class="form-hint">سفارش‌های این مرحله متعلق به '+esc(state.branches.find(b=>b.id===dispatchBranch)?.name||'شعبه')+' هستند؛ فقط پیک‌های حاضر همان شعبه نمایش داده می‌شوند. انتخاب نهایی دستی است.</p>'+selectField('پیک مسئول','driver_id',driverOptions)+selectField('وسیله این مأموریت','vehicle_id',vehicleFields)+field('وزن بار (کیلوگرم)','cargo_weight_kg','','number',false,'min="0" step="0.1"')+field('حجم بار (لیتر)','cargo_volume_l','','number',false,'min="0" step="1"')+field('توضیح بار','cargo_notes')+'<fieldset><legend>سفارش‌های این مأموریت</legend>'+orderFields+'</fieldset>',
+  formModal('فراخوان پیک و تعیین وسیله','<p class="form-hint">شعبه مسئول: '+esc(state.branches.find(b=>b.id===dispatchBranch)?.name||'شعبه')+'. فقط پیک‌های حاضر همان شعبه نمایش داده می‌شوند. انتخاب نهایی دستی است؛ نیروی شعبه دیگر از این فهرست قابل انتخاب نیست.</p>'+selectField('پیک مسئول','driver_id',driverOptions)+selectField('وسیله این مأموریت','vehicle_id',vehicleFields)+field('وزن بار (کیلوگرم)','cargo_weight_kg','','number',false,'min="0" step="0.1"')+field('حجم بار (لیتر)','cargo_volume_l','','number',false,'min="0" step="1"')+field('توضیح بار','cargo_notes')+'<fieldset><legend>سفارش‌های همین شعبه</legend>'+orderFields+'</fieldset>',
     async f=>{
-      const selected=f.getAll('orders');if(!selected.length)throw Error('حداقل یک سفارش انتخاب کنید.');
-      const driver=drivers.find(d=>d.id===f.get('driver_id'));if(!driver)throw Error('پیک انتخاب‌شده معتبر نیست.');
+      const selected=f.getAll('orders');if(!selected.length)throw Error('حداقل یک سفارش از همین شعبه انتخاب کنید.');
+      if(selected.some(id=>!orders.some(o=>o.id===id)))throw Error('سفارش خارج از شعبه انتخاب‌شده قابل تخصیص نیست.');
+      const driver=drivers.find(d=>d.id===f.get('driver_id'));if(!driver||driver.home_branch_id!==dispatchBranch)throw Error('پیک باید متعلق به شعبه مسئول سفارش باشد.');
       const vehicle=state.vehicles.find(v=>v.id===f.get('vehicle_id')&&v.is_active);if(!vehicle)throw Error('وسیله نقلیه مأموریت را مشخص کنید.');
       if(vehicle.driver_id!==driver.id)throw Error('وسیله انتخابی باید در پرونده همین پیک ثبت شده باشد.');
       const weight=f.get('cargo_weight_kg')?Number(f.get('cargo_weight_kg')):null,volume=f.get('cargo_volume_l')?Number(f.get('cargo_volume_l')):null;
       if(weight!==null&&(!Number.isFinite(weight)||weight<0))throw Error('وزن بار معتبر نیست.');
       if(volume!==null&&(!Number.isFinite(volume)||volume<0))throw Error('حجم بار معتبر نیست.');
-      
       const shift=state.shifts.find(s=>s.driver_id===driver.id&&s.branch_id===dispatchBranch);
-      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,shift_id:shift?.id||null,vehicle_id:vehicle.id,dispatch_branch_id:dispatchBranch,cargo_weight_kg:weight,cargo_volume_l:volume,cargo_notes:f.get('cargo_notes').trim()||null,status:'offered'}).select('id').single();if(error)throw error;
+      if(!shift)throw Error('شیفت فعال پیک در شعبه اصلی پیدا نشد.');
+      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,shift_id:shift.id,vehicle_id:vehicle.id,dispatch_branch_id:dispatchBranch,cargo_weight_kg:weight,cargo_volume_l:volume,cargo_notes:f.get('cargo_notes').trim()||null,status:'offered'}).select('id').single();
+      if(error)throw error;
       const {error:se}=await db.from('assignment_stops').insert(selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'})));
       if(se){await db.from('assignments').delete().eq('id',a.id);throw se;}
       const {error:oe}=await db.from('orders').update({status:'assigned'}).in('id',selected);
       if(oe){await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw oe;}
       await db.from('drivers').update({operational_status:'assigned',last_dispatch_at:new Date().toISOString()}).eq('id',driver.id);
-      await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:driver.id,assignment_id:a.id,event_type:'manager_manual_dispatch',event_data:{vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,order_ids:selected}});
+      await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:driver.id,assignment_id:a.id,event_type:'manager_manual_dispatch',event_data:{dispatch_branch_id:dispatchBranch,vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,order_ids:selected}});
     });
 }
 function showJob(id) {
