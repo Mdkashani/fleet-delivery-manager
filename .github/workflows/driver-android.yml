@@ -4,7 +4,6 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/driver-android.yml"
-      - "supabase/migrations/**"
   pull_request:
     paths:
       - "mobile/**"
