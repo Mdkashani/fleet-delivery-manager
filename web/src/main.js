@@ -133,7 +133,7 @@ function assignmentsView() {
       const d=state.drivers.find(x=>x.id===i.driver_id);
       return (d?.full_name||'پیک')+' · '+({invited:'در انتظار تصمیم مدیر',accepted:'تأیید مدیر شعبه؛ حضور الزامی',declined:'رد شده',assigned:'مأموریت پذیرفته‌شده',expired:'منقضی',cancelled:'لغوشده توسط مدیر شعبه'}[i.status]||i.status);
     }).join('، ')||'هنوز پیکی انتخاب نشده';
-    const cancelButtons=state.supportInvites.filter(i=>i.request_id===r.id&&i.status==='accepted'&&r.target_branch_id===state.activeBranchId).map(i=>button('لغو فراخوان پیک','cancel-support:'+i.id,'danger')).join(' ');
+    const cancelButtons=state.supportInvites.filter(i=>i.request_id===r.id&&['accepted','assigned'].includes(i.status)&&r.target_branch_id===state.activeBranchId).map(i=>button('لغو فراخوان پیک','cancel-support:'+i.id,'danger')).join(' ');
     const actions=r.status==='pending'?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):r.status==='approved'?button('انتخاب پیک‌های شعبه مقصد','invite-support:'+r.id)+' '+cancelButtons:cancelButtons||'—';
     return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+(r.review_reason_code?'<small>'+esc(({staff_shortage:'کمبود پیک در شعبه',active_workload:'تراکم مأموریت‌ها',vehicle_unavailable:'نبود وسیله مناسب',cargo_capacity:'نبود ظرفیت بار',outside_service_area:'خارج از محدوده',other:'سایر دلایل'}[r.review_reason_code]||r.review_reason_code))+'</small>':'')+(r.review_note?'<small>'+esc(r.review_note)+'</small>':'')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
   });
