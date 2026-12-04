@@ -52,7 +52,7 @@ async function load() {
   state.error = '';
   const queries = await Promise.all([
     db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches(name,code)').order('full_name'),
-    db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active').eq('is_active',true).order('name'),
+    db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active,dispatch_enabled').eq('is_active',true).order('name'),
     db.from('profiles').select('id,full_name,phone,role,is_active').eq('role','manager').eq('is_active',true).order('full_name'),
     db.from('branch_manager_members').select('branch_id,user_id,is_active,assigned_at,branches(name)').order('assigned_at',{ascending:false}),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
@@ -109,8 +109,8 @@ function overview() {
 }
 function driversView() {
   const managers=state.branchManagers.map(m=>{const p=state.profiles.find(x=>x.id===m.user_id);return '<tr><td>'+esc(p?.full_name||m.user_id.slice(0,8))+'</td><td>'+esc(p?.phone||'—')+'</td><td>'+esc(m.branches?.name||'—')+'</td><td>'+ (m.is_active?'فعال':'غیرفعال')+'</td><td>'+button(m.is_active?'غیرفعال‌کردن':'فعال‌کردن','toggle-branch-manager:'+m.branch_id+':'+m.user_id+':'+(!m.is_active))+'</td></tr>';});
-  const branchRows=state.branches.map(b=>'<tr><td>'+esc(b.name)+'</td><td>'+esc(b.phone||'۱۸۹۹')+'</td><td>'+(b.latitude==null?'ثبت‌نشده':num(b.latitude.toFixed(6))+' , '+num(b.longitude.toFixed(6)))+'</td><td>'+num(b.radius_m)+' متر</td><td>'+button('تنظیم مختصات','edit-branch:'+b.id)+'</td></tr>');
-  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><h2>شعبه‌ها و محدوده GPS</h2><p>تا زمان ثبت مختصات واقعی، اعلام حضور در شعبه و تشخیص نزدیک‌ترین شعبه مجاز نیست.</p>'+table(['شعبه','تلفن','مختصات','شعاع مجاز','عملیات'],branchRows)+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
+  const branchRows=state.branches.map(b=>'<tr><td><b>'+esc(b.name)+'</b><small>'+(b.dispatch_enabled?'فعال برای اعزام':'توقف اعزام')+'</small></td><td>'+esc(b.phone||'۱۸۹۹')+'</td><td>'+(b.latitude==null?'ثبت‌نشده':num(b.latitude.toFixed(6))+' , '+num(b.longitude.toFixed(6)))+'</td><td>'+num(b.radius_m)+' متر</td><td>'+button(b.dispatch_enabled?'توقف اعزام':'فعال‌کردن اعزام','toggle-branch-dispatch:'+b.id+':'+(!b.dispatch_enabled))+' '+button('تنظیم مختصات','edit-branch:'+b.id)+'</td></tr>');
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><h2>شعبه‌ها و محدوده GPS</h2><p>تا زمان ثبت مختصات واقعی، اعلام حضور در شعبه و تشخیص نزدیک‌ترین شعبه مجاز نیست.</p>'+table(['شعبه و وضعیت اعزام','تلفن','مختصات','شعاع مجاز','عملیات'],branchRows)+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
 }
 function customersView() {
   return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا نشانی')+'</div>'+button('افزودن مشتری','new-customer','primary')+'</div><div class="panel"><h2>دفتر مشتریان</h2>'+table(['نام مشتری','تماس','نشانی','تعداد سفارش','عملیات'],customerRows())+'</div>';
@@ -253,11 +253,9 @@ async function newAssignment() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده تخصیص وجود ندارد.',true);return;}
   for(const order of ready){
-    if(!order.serving_branch_id){
-      const {data,error}=await db.rpc('manager_resolve_order_branch',{p_order_id:order.id});
-      if(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
-      order.serving_branch_id=data;
-    }
+    const {data,error}=await db.rpc('manager_resolve_order_branch',{p_order_id:order.id});
+    if(error){notice('شعبه سفارش مشخص نشد: '+error.message,true);return;}
+    order.serving_branch_id=data;
   }
   const branchOrder=[...new Set(ready.map(o=>o.serving_branch_id).filter(Boolean))];
   const dispatchBranch=branchOrder.find(branchId=>state.drivers.some(d=>d.is_active&&d.home_branch_id===branchId&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===branchId))||state.supportInvites.some(i=>i.status==='accepted'&&state.supportRequests.some(r=>r.id===i.request_id&&r.source_branch_id===branchId&&ready.some(o=>o.id===r.order_id))))||branchOrder[0];
@@ -329,6 +327,11 @@ async function newBranchManager() {
       if(error)throw error;
     });
 }
+async function toggleBranchDispatch(branchId,active) {
+  const {error}=await db.from('branches').update({dispatch_enabled:active}).eq('id',branchId);
+  if(error){notice('تغییر وضعیت فعالیت شعبه انجام نشد: '+error.message,true);return;}
+  await refresh();notice(active?'اعزام از این شعبه فعال شد.':'اعزام از این شعبه متوقف شد.');
+}
 async function toggleBranchManager(branchId,userId,active) {
   const {error}=await db.from('branch_manager_members').update({is_active:active}).eq('branch_id',branchId).eq('user_id',userId);
   if(error){notice('تغییر مدیر شعبه انجام نشد: '+error.message,true);return;}
@@ -337,7 +340,7 @@ async function toggleBranchManager(branchId,userId,active) {
 async function newSupportRequest() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده‌ای برای درخواست پشتیبانی وجود ندارد.',true);return;}
-  for(const o of ready){if(!o.serving_branch_id){const r=await db.rpc('manager_resolve_order_branch',{p_order_id:o.id});if(r.error){notice('ابتدا مختصات مشتری و شعبه‌ها را تکمیل کنید: '+r.error.message,true);return;}o.serving_branch_id=r.data;}}
+  for(const o of ready){const r=await db.rpc('manager_resolve_order_branch',{p_order_id:o.id});if(r.error){notice('ابتدا مختصات مشتری و شعبه‌های فعال را تکمیل کنید: '+r.error.message,true);return;}o.serving_branch_id=r.data;}
   const orders=ready.map(o=>[o.id,o.order_number+' — '+(o.customers?.full_name||'مشتری')]);
   const branches=state.branches.map(b=>[b.id,b.name]);
   formModal('درخواست نیروی کمکی از شعبه دیگر',selectField('سفارش','order_id',orders)+selectField('شعبه مقصد','target_branch_id',branches)+field('تعداد پیک موردنیاز','driver_count','1','number',true,'min="1" max="20"')+selectField('وسیله پیشنهادی','vehicle_type',[['motorcycle','موتور'],['pickup','وانت'],['other','سایر']],'motorcycle')+field('شرح بار و دلیل درخواست','cargo_description','','text',true),
@@ -373,6 +376,7 @@ async function action(key) {
   if(key==='new-driver')return editDriver();
   if(key==='new-branch-manager')return newBranchManager();
   if(key.startsWith('edit-branch:'))return editBranch(key.split(':')[1]);
+  if(key.startsWith('toggle-branch-dispatch:')){const p=key.split(':');return toggleBranchDispatch(p[1],p[2]==='true');}
   if(key.startsWith('toggle-branch-manager:')){const p=key.split(':');return toggleBranchManager(p[1],p[2],p[3]==='true');}
   if(key.startsWith('edit-driver:'))return editDriver(key.split(':')[1]);
   if(key==='new-customer')return editCustomer();
