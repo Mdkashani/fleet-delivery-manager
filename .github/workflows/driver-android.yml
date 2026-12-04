@@ -70,6 +70,32 @@ jobs:
           else:
               raise SystemExit("Generated Android app Gradle file not found")
           PY
+      - name: Apply the fleet brand launcher icon
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -e
+          if command -v magick >/dev/null 2>&1; then
+            IMG=magick
+          elif command -v convert >/dev/null 2>&1; then
+            IMG=convert
+          else
+            echo "ImageMagick is required to generate launcher icons"
+            exit 1
+          fi
+          RES=android/app/src/main/res
+          for spec in "mdpi 48 108" "hdpi 72 162" "xhdpi 96 216" "xxhdpi 144 324" "xxxhdpi 192 432"; do
+            read -r density legacy adaptive <<< "$spec"
+            mkdir -p "$RES/mipmap-$density"
+            $IMG -background none ../web/public/fleet-mark.svg -resize "${legacy}x${legacy}" "$RES/mipmap-$density/ic_launcher.png"
+            $IMG -background none ../web/public/fleet-mark.svg -resize "${adaptive}x${adaptive}" "$RES/mipmap-$density/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/values"
+          cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+          <resources>
+            <color name="ic_launcher_background">#132B3A</color>
+          </resources>
+          XML
       - name: Resolve packages
         working-directory: mobile
         run: flutter pub get
