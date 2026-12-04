@@ -51,9 +51,9 @@ function shell() {
 async function load() {
   state.error = '';
   const queries = await Promise.all([
-    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches(name,code)').order('full_name'),
+    db.from('drivers').select('id,user_id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches(name,code)').order('full_name'),
     db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active,dispatch_enabled').eq('is_active',true).order('name'),
-    db.from('profiles').select('id,full_name,phone,role,is_active').eq('role','manager').eq('is_active',true).order('full_name'),
+    db.from('profiles').select('id,full_name,phone,role,is_active').eq('is_active',true).order('full_name'),
     db.from('branch_manager_members').select('branch_id,user_id,is_active,assigned_at,branches(name)').order('assigned_at',{ascending:false}),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
     db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,serving_branch_id,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
@@ -241,12 +241,16 @@ async function saveRow(tableName,id,data) {
 }
 function editDriver(id) {
   const d=state.drivers.find(x=>x.id===id)||{};
+  const linked=new Set(state.drivers.filter(x=>x.id!==id&&x.user_id).map(x=>x.user_id));
+  const accounts=[['','بدون اتصال به حساب اپ'],...state.profiles.filter(p=>p.role==='driver'&&p.is_active&&(!linked.has(p.id)||p.id===d.user_id)).map(p=>[p.id,p.full_name+' · '+(p.phone||'بدون شماره')])];
   formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
-    field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+field('یادداشت داخلی','notes',d.notes||'')+
+    field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+
+    selectField('حساب کاربری اپ پیک','user_id',accounts,d.user_id||'')+
+    field('یادداشت داخلی','notes',d.notes||'')+
     selectField('شعبه اصلی پیک','home_branch_id',state.branches.map(b=>[b.id,b.name]),d.home_branch_id||'')+
     selectField('وضعیت عملیاتی','operational_status',Object.entries(status).filter(([k])=>['offline','present','available','assigned','delivering','returning','gps_stale'].includes(k)).map(([k,v])=>[k,v]),d.operational_status||'offline')+
     selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false))+field('اولویت نوبت','dispatch_rank',d.dispatch_rank??100,'number',false,'min="1" step="1"'),
-    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,home_branch_id:f.get('home_branch_id')||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
+    f=>saveRow('drivers',id,{user_id:f.get('user_id')||null,full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,home_branch_id:f.get('home_branch_id')||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
 }
 function editCustomer(id) {
   const c=state.customers.find(x=>x.id===id)||{};
