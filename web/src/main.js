@@ -252,11 +252,12 @@ function attendanceRows() {
 }
 function attendanceSummary() {
   const rows=attendanceRows(), now=Date.now();
-  return state.drivers.filter(d=>!state.activeBranchId||d.home_branch_id===state.activeBranchId).map(d=>{
+  return state.drivers.map(d=>{
     const own=rows.filter(s=>s.driver_id===d.id);
+    if(state.activeBranchId&&d.home_branch_id!==state.activeBranchId&&!own.length)return null;
     const minutes=own.reduce((sum,s)=>sum+Math.max(0,((s.ended_at?new Date(s.ended_at).getTime():now)-new Date(s.started_at).getTime())/60000),0);
     return {driver:d,days:new Set(own.map(s=>new Date(s.started_at).toDateString())).size,count:own.length,minutes,last:own[0]?.started_at||null};
-  }).sort((a,b)=>b.minutes-a.minutes||a.driver.full_name.localeCompare(b.driver.full_name,'fa'));
+  }).filter(Boolean).sort((a,b)=>b.minutes-a.minutes||a.driver.full_name.localeCompare(b.driver.full_name,'fa'));
 }
 function attendanceDuration(s) {
   const end=s.ended_at?new Date(s.ended_at).getTime():Date.now();
