@@ -374,21 +374,40 @@ async function newAssignment() {
 function showJob(id) {
   const a=state.jobs.find(x=>x.id===id);if(!a)return;
   const canCancel=['offered','accepted'].includes(a.status)&&(a.assignment_stops||[]).every(s=>s.status==='pending');
+  const canResolveVehicle=a.vehicle_change_requested&&a.drivers?.home_branch_id===state.activeBranchId;
+  const replacementVehicles=state.vehicles.filter(v=>v.driver_id===a.driver_id&&v.is_active&&v.id!==a.vehicle_id);
+  const vehicleControl=a.vehicle_change_requested
+    ? (canResolveVehicle
+      ? '<section class="notice"><b>درخواست تغییر وسیله</b><p>'+esc(a.vehicle_change_note||'بدون توضیح')+'</p>'+
+        (replacementVehicles.length
+          ? '<label>وسیله جایگزین<select name="replacement-vehicle">'+replacementVehicles.map(v=>'<option value="'+esc(v.id)+'">'+vehicleLabel(v.vehicle_type)+' · '+esc(v.plate||'بدون پلاک')+'</option>').join('')+'</select></label><button id="resolve-vehicle">تأیید تغییر وسیله</button>'
+          : '<p>وسیله فعال دیگری برای این پیک ثبت نشده است.</p>')+
+        '<label>دلیل رد یا توضیح مدیر<textarea id="vehicle-manager-note" rows="2" placeholder="برای رد درخواست، دلیل الزامی است"></textarea></label><button id="reject-vehicle" class="danger">رد درخواست تغییر وسیله</button></section>'
+      : '<p class="muted">درخواست تغییر وسیله در انتظار تصمیم مدیر شعبه اصلی پیک است.</p>')
+    : '';
   const cancelControl=canCancel
     ? '<label>دلیل لغو<input id="cancel-reason" required placeholder="دلیل لغو را ثبت کنید"></label><button id="cancel-offer" class="danger">لغو مأموریت پیش از شروع و آزادسازی سفارش‌ها</button>'
     : '<p class="muted">پس از شروع مسیر، وضعیت تحویل، بازگشت و تکمیل فقط از اپ پیک ثبت می‌شود.</p>';
   modal('جزئیات مأموریت '+id.slice(0,8),
     '<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وسیله: '+vehicleLabel(a.vehicles?.vehicle_type)+' | وضعیت: '+esc(status[a.status]||a.status)+'</p><p>وزن بار: '+(a.cargo_weight_kg??'—')+' کیلوگرم | حجم: '+(a.cargo_volume_l??'—')+' لیتر</p>'+
     table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+
-    cancelControl);
+    vehicleControl+cancelControl);
   const resolve=$('#resolve-vehicle');
   if(resolve)resolve.onclick=async()=>{
     const vehicleId=$('#modal select[name="replacement-vehicle"]').value;
     if(!vehicleId){notice('وسیله جایگزین را انتخاب کنید.',true);return;}
-    const {error}=await db.from('assignments').update({vehicle_id:vehicleId,vehicle_change_requested:false,vehicle_change_note:null}).eq('id',id);
+    const note=$('#vehicle-manager-note').value.trim();
+    const {error}=await db.rpc('manager_resolve_vehicle_change',{p_assignment_id:id,p_approve:true,p_vehicle_id:vehicleId,p_note:note||null});
     if(error){notice(error.message,true);return;}
-    await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_approved_vehicle_change',event_data:{vehicle_id:vehicleId}});
-    $('#modal').remove();await refresh();notice('وسیله مأموریت تغییر کرد.');
+    $('#modal').remove();await refresh();notice('تغییر وسیله تأیید و ثبت شد.');
+  };
+  const rejectVehicle=$('#reject-vehicle');
+  if(rejectVehicle)rejectVehicle.onclick=async()=>{
+    const note=$('#vehicle-manager-note').value.trim();
+    if(!note){notice('برای رد درخواست، دلیل را ثبت کنید.',true);return;}
+    const {error}=await db.rpc('manager_resolve_vehicle_change',{p_assignment_id:id,p_approve:false,p_vehicle_id:null,p_note:note});
+    if(error){notice(error.message,true);return;}
+    $('#modal').remove();await refresh();notice('درخواست تغییر وسیله رد شد.');
   };
   const cancel=$('#cancel-offer');
   if(cancel)cancel.onclick=async()=>{
