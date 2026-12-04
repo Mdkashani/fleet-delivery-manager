@@ -232,14 +232,14 @@ function editOrder(id) {
     field('شماره سفارش','order_number',o.order_number||'','text',true)+selectField('مشتری','customer_id',customers,o.customer_id||'')+field('تعداد بسته','package_count',o.package_count||1,'number',true,'min="1" step="1"')+field('شروع بازه تحویل','time_window_start',o.time_window_start?new Date(o.time_window_start).toISOString().slice(0,16):'','datetime-local')+field('پایان بازه تحویل','time_window_end',o.time_window_end?new Date(o.time_window_end).toISOString().slice(0,16):'','datetime-local')+selectField('وضعیت','status',statuses,o.status||'ready')+field('توضیحات تحویل','delivery_notes',o.delivery_notes||''),
     async f=>{const data={order_number:f.get('order_number').trim(),customer_id:f.get('customer_id'),package_count:Number(f.get('package_count')),time_window_start:f.get('time_window_start')?new Date(f.get('time_window_start')).toISOString():null,time_window_end:f.get('time_window_end')?new Date(f.get('time_window_end')).toISOString():null,status:f.get('status'),delivery_notes:f.get('delivery_notes').trim()||null};if(!Number.isInteger(data.package_count)||data.package_count<1)throw Error('تعداد بسته باید عدد صحیح مثبت باشد.');if(data.time_window_start&&data.time_window_end&&data.time_window_end<data.time_window_start)throw Error('پایان بازه تحویل نمی‌تواند قبل از شروع باشد.');await saveRow('orders',id,data);});
 }
-function newAssignment() {
-  const drivers=state.drivers.filter(d=>d.is_active&&['present','available'].includes(d.operational_status)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
-  const orders=state.orders.filter(o=>o.status==='ready');
+async function newAssignment() {
+  const drivers=state.drivers.filter(d=>d.is_active&&d.home_branch_id===dispatchBranch&&['present','available'].includes(d.operational_status)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
+  const orders=ready.filter(o=>o.serving_branch_id===dispatchBranch);
   if(!drivers.length||!orders.length){notice('برای تخصیص، پیک حاضر و سفارش آماده لازم است.',true);return;}
   const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')+' · اولویت '+(d.dispatch_rank??100)]);
   const orderFields=orders.map(o=>'<label class="check-row"><input type="checkbox" name="orders" value="'+o.id+'"><span>'+esc(o.order_number)+' | '+esc(o.customers?.full_name||'مشتری')+' | '+num(o.package_count)+' بسته</span></label>').join('');
   const vehicleFields=state.vehicles.filter(v=>v.is_active).map(v=>[v.id,vehicleLabel(v.vehicle_type)+' — '+(v.plate_number||v.label||'بدون پلاک')]);
-  formModal('فراخوان پیک و تعیین وسیله','<p class="form-hint">فهرست بر اساس اولویت نوبت مرتب شده است؛ انتخاب نهایی همیشه با مسئول است. برای بار سنگین می‌توانید پیک دیگری را دستی انتخاب کنید.</p>'+selectField('پیک مسئول','driver_id',driverOptions)+selectField('وسیله این مأموریت','vehicle_id',vehicleFields)+field('وزن بار (کیلوگرم)','cargo_weight_kg','','number',false,'min="0" step="0.1"')+field('حجم بار (لیتر)','cargo_volume_l','','number',false,'min="0" step="1"')+field('توضیح بار','cargo_notes')+'<fieldset><legend>سفارش‌های این مأموریت</legend>'+orderFields+'</fieldset>',
+  formModal('فراخوان پیک و تعیین وسیله','<p class="form-hint">سفارش‌های این مرحله متعلق به '+esc(state.branches.find(b=>b.id===dispatchBranch)?.name||'شعبه')+' هستند؛ فقط پیک‌های حاضر همان شعبه نمایش داده می‌شوند. انتخاب نهایی دستی است.</p>'+selectField('پیک مسئول','driver_id',driverOptions)+selectField('وسیله این مأموریت','vehicle_id',vehicleFields)+field('وزن بار (کیلوگرم)','cargo_weight_kg','','number',false,'min="0" step="0.1"')+field('حجم بار (لیتر)','cargo_volume_l','','number',false,'min="0" step="1"')+field('توضیح بار','cargo_notes')+'<fieldset><legend>سفارش‌های این مأموریت</legend>'+orderFields+'</fieldset>',
     async f=>{
       const selected=f.getAll('orders');if(!selected.length)throw Error('حداقل یک سفارش انتخاب کنید.');
       const driver=drivers.find(d=>d.id===f.get('driver_id'));if(!driver)throw Error('پیک انتخاب‌شده معتبر نیست.');
@@ -249,8 +249,8 @@ function newAssignment() {
       if(weight!==null&&(!Number.isFinite(weight)||weight<0))throw Error('وزن بار معتبر نیست.');
       if(volume!==null&&(!Number.isFinite(volume)||volume<0))throw Error('حجم بار معتبر نیست.');
       
-      const shift=state.shifts.find(s=>s.driver_id===driver.id);
-      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,shift_id:shift?.id||null,vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,cargo_notes:f.get('cargo_notes').trim()||null,status:'offered'}).select('id').single();if(error)throw error;
+      const shift=state.shifts.find(s=>s.driver_id===driver.id&&s.branch_id===dispatchBranch);
+      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,shift_id:shift?.id||null,vehicle_id:vehicle.id,dispatch_branch_id:dispatchBranch,cargo_weight_kg:weight,cargo_volume_l:volume,cargo_notes:f.get('cargo_notes').trim()||null,status:'offered'}).select('id').single();if(error)throw error;
       const {error:se}=await db.from('assignment_stops').insert(selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'})));
       if(se){await db.from('assignments').delete().eq('id',a.id);throw se;}
       const {error:oe}=await db.from('orders').update({status:'assigned'}).in('id',selected);
