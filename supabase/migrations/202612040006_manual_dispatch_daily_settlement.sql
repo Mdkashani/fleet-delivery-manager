@@ -113,3 +113,31 @@ end $$;
 
 revoke all on function public.manager_closeout_day(date) from public;
 grant execute on function public.manager_closeout_day(date) to authenticated;
+
+create or replace function public.driver_request_vehicle_change(p_assignment_id uuid,p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path=public,pg_temp
+as $$
+declare v_driver uuid;
+begin
+  v_driver:=public.current_driver_id();
+  if v_driver is null then raise exception 'driver_profile_not_found'; end if;
+  if nullif(trim(p_reason),'') is null or length(trim(p_reason))>500 then raise exception 'valid_vehicle_change_reason_required'; end if;
+  update public.assignments
+  set vehicle_change_requested=true,vehicle_change_note=trim(p_reason)
+  where id=p_assignment_id and driver_id=v_driver and status in ('offered','accepted');
+  if not found then raise exception 'assignment_not_available_for_vehicle_change'; end if;
+  insert into public.audit_events(actor_id,driver_id,assignment_id,event_type,event_data)
+  values(auth.uid(),v_driver,p_assignment_id,'driver_vehicle_change_requested',jsonb_build_object('reason',trim(p_reason)));
+end $$;
+revoke all on function public.driver_request_vehicle_change(uuid,text) from public;
+grant execute on function public.driver_request_vehicle_change(uuid,text) to authenticated;
+
+do $$
+begin
+  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='daily_settlements') then
+    alter publication supabase_realtime add table public.daily_settlements;
+  end if;
+end $$;
