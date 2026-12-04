@@ -1,0 +1,2 @@
+create index if not exists branch_support_request_drivers_cancelled_by_fk_idx
+on public.branch_support_request_drivers(cancelled_by);
