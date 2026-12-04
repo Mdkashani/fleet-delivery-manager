@@ -8,7 +8,6 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/driver-android.yml"
-      - "supabase/migrations/**"
   workflow_dispatch:
 
 jobs:
