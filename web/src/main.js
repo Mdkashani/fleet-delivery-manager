@@ -602,7 +602,7 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'location_pings'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},payload=>{if(payload.eventType==='INSERT'){const d=state.drivers.find(x=>x.id===payload.new.driver_id);notice('اعلام حضور ثبت شد: '+(d?.full_name||'پیک'));}refresh();})
     .on('postgres_changes',{event:'*',schema:'public',table:'daily_settlements'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_requests'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_request_drivers'},refresh)
