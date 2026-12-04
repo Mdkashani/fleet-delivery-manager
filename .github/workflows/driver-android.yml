@@ -83,10 +83,8 @@ jobs:
         working-directory: mobile
         run: |
           flutter build apk --release \
-            --dart-define=SUPABASE_URL=https://example.supabase.co \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY=ci-placeholder \
-            --dart-define=STORE_LAT=0 \
-            --dart-define=STORE_LNG=0
+            --dart-define=SUPABASE_URL=https://mopgnxfdmjiyxfelfsiq.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_iwYW2pwzUI2d85TV3bi_Jg_QgBLidSs
       - name: Commit resolved Flutter lockfile
         shell: bash
         run: |
