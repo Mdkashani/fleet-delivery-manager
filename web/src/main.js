@@ -316,7 +316,7 @@ async function editBranch(id) {
       if(!Number.isFinite(lat)||lat < -90||lat>90)throw Error('عرض جغرافیایی معتبر نیست.');
       if(!Number.isFinite(lng)||lng < -180||lng>180)throw Error('طول جغرافیایی معتبر نیست.');
       if(!Number.isInteger(radius)||radius<30||radius>2000)throw Error('شعاع باید بین ۳۰ تا ۲۰۰۰ متر باشد.');
-      const {error}=await db.from('branches').update({latitude:lat,longitude:lng,radius_m:radius,address:f.get('address').trim()||null,maps_url:f.get('maps_url').trim()||null,phone:f.get('phone').trim()||'1899'}).eq('id',id);
+      const {error}=await db.from('branches').update({latitude:lat,longitude:lng,radius_m:radius,address:f.get('address').trim()||null,maps_url:f.get('maps_url').trim()||'',phone:f.get('phone').trim()||'1899'}).eq('id',id);
       if(error)throw error;
     });
 }
