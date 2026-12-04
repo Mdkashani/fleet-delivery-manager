@@ -7,7 +7,7 @@ const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
   : null;
 
 const state = {
-  drivers: [], branches: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
+  drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
   locations: [], shifts: [], settlements: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
@@ -53,6 +53,8 @@ async function load() {
   const queries = await Promise.all([
     db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches(name,code)').order('full_name'),
     db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active').eq('is_active',true).order('name'),
+    db.from('profiles').select('id,full_name,phone,role,is_active').eq('role','manager').eq('is_active',true).order('full_name'),
+    db.from('branch_manager_members').select('branch_id,user_id,is_active,assigned_at,profiles(full_name,phone),branches(name)').order('assigned_at',{ascending:false}),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
     db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,serving_branch_id,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
     db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone,lat,lng)))').order('created_at',{ascending:false}).limit(300),
@@ -68,7 +70,7 @@ async function load() {
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.branches,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
+  [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
 }
 const activeStatuses = ['present','available','assigned','delivering','returning'];
 const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
@@ -106,7 +108,8 @@ function overview() {
   return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','آخرین GPS','زمان ثبت موقعیت'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?new Date(p.recorded_at).toLocaleString('fa-IR'):'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">آخرین موقعیت GPS پیک‌ها</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span></div></div>';
 }
 function driversView() {
-  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div>';
+  const managers=state.branchManagers.map(m=>'<tr><td>'+esc(m.profiles?.full_name||m.user_id.slice(0,8))+'</td><td>'+esc(m.profiles?.phone||'—')+'</td><td>'+esc(m.branches?.name||'—')+'</td><td>'+ (m.is_active?'فعال':'غیرفعال')+'</td><td>'+button(m.is_active?'غیرفعال‌کردن':'فعال‌کردن','toggle-branch-manager:'+m.branch_id+':'+m.user_id+':'+(!m.is_active))+'</td></tr>');
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شعبه اصلی','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div><div class="panel"><div class="toolbar"><h2>مدیران شعبه</h2>'+button('تعیین مدیر شعبه','new-branch-manager')+'</div><p>مدیر هر شعبه درخواست‌های پشتیبانی ورودی همان شعبه را تأیید یا رد می‌کند.</p>'+table(['نام مدیر','تماس','شعبه مسئول','وضعیت','عملیات'],managers)+'</div>';
 }
 function customersView() {
   return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا نشانی')+'</div>'+button('افزودن مشتری','new-customer','primary')+'</div><div class="panel"><h2>دفتر مشتریان</h2>'+table(['نام مشتری','تماس','نشانی','تعداد سفارش','عملیات'],customerRows())+'</div>';
@@ -304,6 +307,20 @@ async function saveAlert(id) {
   const {error}=await db.from('route_alerts').update({status:next,reviewer_note:note,reviewer_id:user.id,reviewed_at:new Date().toISOString()}).eq('id',id);
   if(error)throw error;await refresh();notice('بررسی هشدار ثبت شد.');
 }
+async function newBranchManager() {
+  if(!state.profiles.length){notice('ابتدا برای مدیر شعبه حساب کاربری بسازید و نقش آن را manager قرار دهید.',true);return;}
+  formModal('تعیین مدیر شعبه',selectField('شعبه','branch_id',state.branches.map(b=>[b.id,b.name]))+selectField('حساب مدیر','user_id',state.profiles.map(p=>[p.id,p.full_name+' — '+(p.phone||'بدون تماس')])),
+    async f=>{
+      const user=(await db.auth.getUser()).data.user;
+      const {error}=await db.from('branch_manager_members').upsert({branch_id:f.get('branch_id'),user_id:f.get('user_id'),is_active:true,assigned_by:user.id},{onConflict:'branch_id,user_id'});
+      if(error)throw error;
+    });
+}
+async function toggleBranchManager(branchId,userId,active) {
+  const {error}=await db.from('branch_manager_members').update({is_active:active}).eq('branch_id',branchId).eq('user_id',userId);
+  if(error){notice('تغییر مدیر شعبه انجام نشد: '+error.message,true);return;}
+  await refresh();
+}
 async function newSupportRequest() {
   const ready=state.orders.filter(o=>o.status==='ready');
   if(!ready.length){notice('سفارش آماده‌ای برای درخواست پشتیبانی وجود ندارد.',true);return;}
@@ -341,6 +358,8 @@ async function inviteSupport(id) {
 }
 async function action(key) {
   if(key==='new-driver')return editDriver();
+  if(key==='new-branch-manager')return newBranchManager();
+  if(key.startsWith('toggle-branch-manager:')){const p=key.split(':');return toggleBranchManager(p[1],p[2],p[3]==='true');}
   if(key.startsWith('edit-driver:'))return editDriver(key.split(':')[1]);
   if(key==='new-customer')return editCustomer();
   if(key.startsWith('edit-customer:'))return editCustomer(key.split(':')[1]);
@@ -375,6 +394,7 @@ async function start() {
   if(user?.app_metadata?.role!=='manager'){login();$('#err').textContent='این حساب مدیر سامانه نیست.';return;}
   shell();await load();render();
   db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'branch_manager_members'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'customers'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'orders'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'assignments'},refresh)
