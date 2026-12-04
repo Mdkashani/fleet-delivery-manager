@@ -33,10 +33,12 @@ jobs:
           cp lib/main.dart /tmp/driver-main.dart
           cp pubspec.yaml /tmp/driver-pubspec.yaml
           cp android/app/src/main/AndroidManifest.xml /tmp/driver-manifest.xml
+          if [ -f pubspec.lock ]; then cp pubspec.lock /tmp/driver-pubspec.lock; fi
           flutter create --platforms=android --project-name fleet_delivery_driver --org com.mohammadsheshm --overwrite .
           cp /tmp/driver-main.dart lib/main.dart
           cp /tmp/driver-pubspec.yaml pubspec.yaml
           cp /tmp/driver-manifest.xml android/app/src/main/AndroidManifest.xml
+          if [ -f /tmp/driver-pubspec.lock ]; then cp /tmp/driver-pubspec.lock pubspec.lock; fi
           rm -f test/widget_test.dart
           python3 - <<'PY'
           from pathlib import Path
