@@ -14,7 +14,7 @@ create table if not exists public.branches (
 alter table public.branches enable row level security;
 drop policy if exists "manager branches read" on public.branches;
 drop policy if exists "manager branches write" on public.branches;
-create policy "manager branches read" on public.branches for select to authenticated using((select public.is_manager()));
+create policy "active branches visible to drivers" on public.branches for select to authenticated using(is_active and ((select public.is_manager()) or (select public.current_driver_id()) is not null));
 create policy "manager branches write" on public.branches for all to authenticated using((select public.is_manager())) with check((select public.is_manager()));
 grant select,insert,update,delete on public.branches to authenticated;
 
@@ -71,7 +71,7 @@ begin
   if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180 then raise exception 'checkin_gps_required'; end if;
   if p_branch_id is null then raise exception 'branch_required'; end if;
   select latitude,longitude,radius_m into v_lat,v_lng,v_radius
-  from public.store_geofence where branch_id=p_branch_id;
+  from public.branches where id=p_branch_id and is_active=true;
   if not found then raise exception 'branch_geofence_not_configured'; end if;
   if not exists(select 1 from public.branches where id=p_branch_id and is_active) then raise exception 'branch_inactive'; end if;
   v_distance:=6371000*2*asin(sqrt(
