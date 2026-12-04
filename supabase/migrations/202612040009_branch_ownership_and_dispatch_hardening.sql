@@ -225,14 +225,15 @@ grant execute on function public.manager_review_branch_support(uuid,boolean,text
 -- at their home branch and must explicitly accept. No automatic assignment occurs.
 create or replace function public.manager_invite_support_drivers(p_request_id uuid,p_driver_ids uuid[])
 returns integer language plpgsql security definer set search_path=public,pg_temp as $$
-declare v_req public.branch_support_requests%rowtype; declare v_id uuid; declare v_count integer:=0;
+declare v_req public.branch_support_requests%rowtype; declare v_id uuid; declare v_count integer:=0; declare v_existing integer:=0;
 begin
  if not public.is_manager() then raise exception 'manager_only'; end if;
  select * into v_req from public.branch_support_requests where id=p_request_id for update;
  if not found or v_req.status<>'approved' then raise exception 'support_not_approved'; end if;
  if not public.is_branch_manager(v_req.source_branch_id) then raise exception 'source_branch_manager_required'; end if;
  if coalesce(array_length(p_driver_ids,1),0)=0 then raise exception 'drivers_required'; end if;
- if array_length(p_driver_ids,1)>v_req.requested_driver_count then raise exception 'too_many_drivers'; end if;
+ select count(*)::integer into v_existing from public.branch_support_request_drivers where request_id=p_request_id and status in ('invited','accepted','assigned');
+ if v_existing+array_length(p_driver_ids,1)>v_req.requested_driver_count then raise exception 'too_many_drivers'; end if;
  foreach v_id in array p_driver_ids loop
   if not exists(
     select 1 from public.drivers d join public.shifts s on s.driver_id=d.id
@@ -262,7 +263,9 @@ begin
  where s.id=p_invitation_id and s.driver_id=d.id and d.id=v_driver
    and s.status='invited'
    and exists(select 1 from public.branch_support_requests r
-     where r.id=s.request_id and r.status='approved' and r.target_branch_id=d.home_branch_id);
+     where r.id=s.request_id and r.status='approved' and r.target_branch_id=d.home_branch_id)
+   and d.is_active and d.operational_status in ('present','available')
+   and exists(select 1 from public.shifts sh where sh.driver_id=d.id and sh.status='active' and sh.branch_id=d.home_branch_id);
  if not found then raise exception 'invitation_not_found_or_not_yours'; end if;
 end $$;
 revoke all on function public.driver_respond_branch_support(uuid,boolean) from public;
