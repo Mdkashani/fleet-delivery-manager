@@ -73,3 +73,14 @@ begin
 end $$;
 revoke all on function public.driver_ingest_location_ping(text,uuid,double precision,double precision,double precision,timestamptz) from public;
 grant execute on function public.driver_ingest_location_ping(text,uuid,double precision,double precision,double precision,timestamptz) to authenticated;
+
+-- Ensure INSERT events can be consumed by authenticated driver clients.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime' and schemaname='public' and tablename='assignments'
+  ) then
+    alter publication supabase_realtime add table public.assignments;
+  end if;
+end $$;
