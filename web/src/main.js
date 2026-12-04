@@ -283,9 +283,9 @@ async function newAssignment() {
       if(error)throw error;
       const {error:se}=await db.from('assignment_stops').insert(selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'})));
       if(se){await db.from('assignments').delete().eq('id',a.id);throw se;}
-      if(supportInvite){const {error:ie}=await db.rpc('manager_mark_support_driver_assigned',{p_invitation_id:supportInvite.id,p_assignment_id:a.id});if(ie){await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw ie;}}
       const {error:oe}=await db.from('orders').update({status:'assigned'}).in('id',selected);
       if(oe){await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw oe;}
+      if(supportInvite){const {error:ie}=await db.rpc('manager_mark_support_driver_assigned',{p_invitation_id:supportInvite.id,p_assignment_id:a.id});if(ie){await db.from('orders').update({status:'ready'}).in('id',selected);await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw ie;}}
       await db.from('drivers').update({operational_status:'assigned',last_dispatch_at:new Date().toISOString()}).eq('id',driver.id);
       await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:driver.id,assignment_id:a.id,event_type:'manager_manual_dispatch',event_data:{dispatch_branch_id:dispatchBranch,vehicle_id:vehicle.id,cargo_weight_kg:weight,cargo_volume_l:volume,order_ids:selected}});
     });
