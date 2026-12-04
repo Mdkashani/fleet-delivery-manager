@@ -3,18 +3,18 @@
 create or replace function public.is_manager()
 returns boolean language sql stable security invoker
 set search_path=public,pg_temp
-as $
+as $$
  select coalesce((auth.jwt()->'app_metadata'->>'role')='manager',false);
-$;
+$$;
 
 create or replace function public.current_driver_id()
 returns uuid language sql stable security invoker
 set search_path=public,pg_temp
-as $
+as $$
  select id from public.drivers
  where user_id=(select auth.uid()) and is_active=true
  limit 1;
-$;
+$$;
 
 
 -- This migration intentionally fails closed: missing branch coordinates or manager membership
