@@ -1,0 +1,115 @@
+-- Manual dispatch queue, per-assignment vehicle/cargo, and immutable daily closeout.
+alter table public.drivers
+  add column if not exists dispatch_rank integer not null default 100 check(dispatch_rank > 0),
+  add column if not exists last_dispatch_at timestamptz;
+
+alter table public.assignments
+  add column if not exists cargo_weight_kg numeric(8,2) check(cargo_weight_kg is null or cargo_weight_kg >= 0),
+  add column if not exists cargo_volume_l numeric(10,2) check(cargo_volume_l is null or cargo_volume_l >= 0),
+  add column if not exists cargo_notes text,
+  add column if not exists vehicle_change_requested boolean not null default false,
+  add column if not exists vehicle_change_note text;
+
+create index if not exists drivers_dispatch_queue_idx
+  on public.drivers(is_active, operational_status, dispatch_rank, last_dispatch_at);
+
+create table if not exists public.daily_settlements (
+  id uuid primary key default gen_random_uuid(),
+  settlement_date date not null,
+  driver_id uuid not null references public.drivers(id),
+  assignment_count integer not null default 0,
+  stop_count integer not null default 0,
+  package_count integer not null default 0,
+  fare_total_toman bigint not null default 0,
+  tip_total_toman bigint not null default 0,
+  total_toman bigint generated always as (fare_total_toman + tip_total_toman) stored,
+  manager_id uuid not null references auth.users(id),
+  settled_at timestamptz not null default now(),
+  unique(settlement_date, driver_id)
+);
+
+create table if not exists public.daily_settlement_items (
+  id uuid primary key default gen_random_uuid(),
+  settlement_id uuid not null references public.daily_settlements(id) on delete restrict,
+  assignment_id uuid not null references public.assignments(id),
+  customer_names text not null default '',
+  package_count integer not null default 0,
+  fare_toman bigint not null default 0,
+  tip_toman bigint not null default 0,
+  vehicle_type text,
+  unique(settlement_id, assignment_id)
+);
+
+alter table public.daily_settlements enable row level security;
+alter table public.daily_settlement_items enable row level security;
+drop policy if exists "manager daily settlement read" on public.daily_settlements;
+drop policy if exists "manager daily settlement items read" on public.daily_settlement_items;
+drop policy if exists "manager daily settlement write" on public.daily_settlements;
+drop policy if exists "manager daily settlement items write" on public.daily_settlement_items;
+create policy "manager daily settlement read" on public.daily_settlements for select to authenticated using((select public.is_manager()));
+create policy "manager daily settlement items read" on public.daily_settlement_items for select to authenticated using((select public.is_manager()));
+create policy "manager daily settlement write" on public.daily_settlements for all to authenticated using((select public.is_manager())) with check((select public.is_manager()));
+create policy "manager daily settlement items write" on public.daily_settlement_items for all to authenticated using((select public.is_manager())) with check((select public.is_manager()));
+grant select,insert,update,delete on public.daily_settlements, public.daily_settlement_items to authenticated;
+
+create or replace function public.manager_closeout_day(p_date date default current_date)
+returns integer
+language plpgsql
+security definer
+set search_path=public,pg_temp
+as $$
+declare v_manager uuid; declare v_count integer;
+begin
+  if not public.is_manager() then raise exception 'manager_only'; end if;
+  v_manager := auth.uid();
+
+  insert into public.daily_settlements(
+    settlement_date,driver_id,assignment_count,stop_count,package_count,
+    fare_total_toman,tip_total_toman,manager_id
+  )
+  select p_date,a.driver_id,count(distinct a.id)::integer,
+    count(distinct s.id)::integer,
+    coalesce(sum(o.package_count),0)::integer,
+    coalesce(sum(e.final_amount_toman),0)::bigint,
+    coalesce(sum(e.tip_toman),0)::bigint,
+    v_manager
+  from public.assignments a
+  left join public.assignment_stops s on s.assignment_id=a.id
+  left join public.orders o on o.id=s.order_id
+  left join public.route_earnings e on e.assignment_id=a.id
+  where a.status='completed'
+    and a.completed_at >= p_date::timestamptz
+    and a.completed_at < (p_date + 1)::timestamptz
+  group by a.driver_id
+  on conflict(settlement_date,driver_id) do nothing;
+
+  insert into public.daily_settlement_items(
+    settlement_id,assignment_id,customer_names,package_count,fare_toman,tip_toman,vehicle_type
+  )
+  select ds.id,a.id,
+    coalesce(string_agg(distinct c.full_name,'، '),''),
+    coalesce(sum(distinct o.package_count),0)::integer,
+    coalesce(e.final_amount_toman,0),
+    coalesce(e.tip_toman,0),
+    v.vehicle_type
+  from public.daily_settlements ds
+  join public.assignments a on a.driver_id=ds.driver_id
+    and a.status='completed'
+    and a.completed_at >= ds.settlement_date::timestamptz
+    and a.completed_at < (ds.settlement_date + 1)::timestamptz
+  left join public.assignment_stops s on s.assignment_id=a.id
+  left join public.orders o on o.id=s.order_id
+  left join public.customers c on c.id=o.customer_id
+  left join public.route_earnings e on e.assignment_id=a.id
+  left join public.vehicles v on v.id=a.vehicle_id
+  where ds.settlement_date=p_date
+  group by ds.id,a.id,e.final_amount_toman,e.tip_toman,v.vehicle_type
+  on conflict(settlement_id,assignment_id) do nothing;
+
+  select count(*)::integer into v_count
+  from public.daily_settlements where settlement_date=p_date;
+  return coalesce(v_count,0);
+end $$;
+
+revoke all on function public.manager_closeout_day(date) from public;
+grant execute on function public.manager_closeout_day(date) to authenticated;
