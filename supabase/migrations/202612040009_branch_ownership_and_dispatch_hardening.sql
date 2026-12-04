@@ -301,7 +301,32 @@ create policy branch_support_driver_read on public.branch_support_request_driver
      where r.id=request_id and (public.is_branch_manager(r.source_branch_id) or public.is_branch_manager(r.target_branch_id)))
  );
 
-do $$
+-- Record the final manual dispatch of an accepted support invitation.
+create or replace function public.manager_mark_support_driver_assigned(
+ p_invitation_id uuid,p_assignment_id uuid
+) returns void language plpgsql security definer set search_path=public,pg_temp as $
+declare v_request public.branch_support_requests%rowtype; declare v_driver uuid;
+begin
+ if not public.is_manager() then raise exception 'manager_only'; end if;
+ select r.*,s.driver_id into v_request,v_driver
+ from public.branch_support_requests r
+ join public.branch_support_request_drivers s on s.request_id=r.id
+ where s.id=p_invitation_id and s.status='accepted' for update of s;
+ if not found then raise exception 'accepted_support_invitation_required'; end if;
+ if not public.is_branch_manager(v_request.source_branch_id) then raise exception 'source_branch_manager_required'; end if;
+ if not exists(
+   select 1 from public.assignments a
+   join public.assignment_stops st on st.assignment_id=a.id
+   where a.id=p_assignment_id and a.driver_id=v_driver
+     and a.dispatch_branch_id=v_request.source_branch_id and st.order_id=v_request.order_id
+ ) then raise exception 'assignment_does_not_match_support_request'; end if;
+ update public.branch_support_request_drivers set status='assigned'
+ where id=p_invitation_id and status='accepted';
+end $;
+revoke all on function public.manager_mark_support_driver_assigned(uuid,uuid) from public;
+grant execute on function public.manager_mark_support_driver_assigned(uuid,uuid) to authenticated;
+
+do $
 begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime'
    and schemaname='public' and tablename='branch_support_request_drivers') then
