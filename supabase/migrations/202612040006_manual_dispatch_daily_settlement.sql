@@ -86,24 +86,24 @@ begin
   insert into public.daily_settlement_items(
     settlement_id,assignment_id,customer_names,package_count,fare_toman,tip_toman,vehicle_type
   )
-  select ds.id,a.id,
-    coalesce(string_agg(distinct c.full_name,'، '),''),
-    coalesce(sum(distinct o.package_count),0)::integer,
-    coalesce(e.final_amount_toman,0),
-    coalesce(e.tip_toman,0),
-    v.vehicle_type
+  select ds.id,a.id,coalesce(x.customer_names,''),coalesce(x.package_count,0)::integer,
+    coalesce(e.final_amount_toman,0),coalesce(e.tip_toman,0),v.vehicle_type
   from public.daily_settlements ds
   join public.assignments a on a.driver_id=ds.driver_id
     and a.status='completed'
     and a.completed_at >= ds.settlement_date::timestamptz
     and a.completed_at < (ds.settlement_date + 1)::timestamptz
-  left join public.assignment_stops s on s.assignment_id=a.id
-  left join public.orders o on o.id=s.order_id
-  left join public.customers c on c.id=o.customer_id
+  left join lateral (
+    select string_agg(c.full_name,'، ' order by c.full_name) as customer_names,
+      sum(o.package_count)::integer as package_count
+    from public.assignment_stops s
+    join public.orders o on o.id=s.order_id
+    left join public.customers c on c.id=o.customer_id
+    where s.assignment_id=a.id
+  ) x on true
   left join public.route_earnings e on e.assignment_id=a.id
   left join public.vehicles v on v.id=a.vehicle_id
   where ds.settlement_date=p_date
-  group by ds.id,a.id,e.final_amount_toman,e.tip_toman,v.vehicle_type
   on conflict(settlement_id,assignment_id) do nothing;
 
   select count(*)::integer into v_count
