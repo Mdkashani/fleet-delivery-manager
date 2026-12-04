@@ -1,14 +1,238 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
-const env=import.meta.env;const db=env.VITE_SUPABASE_URL&&env.VITE_SUPABASE_PUBLISHABLE_KEY?createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY):null;
-const state={drivers:[],jobs:[],earnings:[],tab:'overview',error:'',saving:false};const $=s=>document.querySelector(s);const money=n=>new Intl.NumberFormat('fa-IR').format(Number(n||0))+' تومان';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const labels={offline:'آفلاین',present:'حاضر',available:'آزاد',assigned:'مأموریت دارد',delivering:'در حال تحویل',returning:'بازگشت',gps_stale:'موقعیت قدیمی'};
-function login(){ $('#app').innerHTML='<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>ایمیل<input name="email" type="email" required></label><label>رمز عبور<input name="password" type="password" required></label><button>ورود</button><small id="err"></small></form></main>';$('#login').onsubmit=async e=>{e.preventDefault();if(!db){$('#err').textContent='پایگاه داده هنوز پیکربندی نشده است.';return;}const f=new FormData(e.target);const r=await db.auth.signInWithPassword({email:f.get('email'),password:f.get('password')});if(r.error)$('#err').textContent=r.error.message;else start();};}
-function shell(){ $('#app').innerHTML='<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="orders">سفارش‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="earnings">کرایه و انعام</button></nav><button id="logout">خروج</button></aside><main><header><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div><span class="connection">● اتصال پنل</span></header><section id="view"></section></main></div>';document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});$('#logout').onclick=async()=>{await db.auth.signOut();login();};}
-async function load(){const [d,j,e]=await Promise.all([db.from('drivers').select('id,full_name,phone,operational_status,is_active').order('full_name'),db.from('assignments').select('id,driver_id,status,completed_at,created_at,assignment_stops(id,status,orders(order_number,package_count,customers(full_name,address)))').in('status',['offered','accepted','in_progress','returning','completed']).order('created_at',{ascending:false}).limit(150),db.from('route_earnings').select('id,assignment_id,driver_id,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(200)]);if(d.error||j.error||e.error){state.error=d.error?.message||j.error?.message||e.error?.message;return;}state.drivers=d.data||[];state.jobs=j.data||[];state.earnings=e.data||[];}
-function driverTable(){return '<div class="panel"><h2>فهرست پیک‌ها</h2><table><thead><tr><th>نام و تماس</th><th>وضعیت</th><th>مأموریت باز</th></tr></thead><tbody>'+state.drivers.map(d=>'<tr><td><b>'+esc(d.full_name)+'</b><small>'+esc(d.phone||'—')+'</small></td><td>'+esc(labels[d.operational_status]||d.operational_status)+'</td><td>'+state.jobs.filter(a=>a.driver_id===d.id).length+'</td></tr>').join('')+'</tbody></table></div>';}
-function jobs(){return state.jobs.map(a=>{const stops=a.assignment_stops||[];const done=stops.filter(s=>s.status==='delivered').length;const driver=state.drivers.find(d=>d.id===a.driver_id);return '<article class="job"><b>'+esc(driver?.full_name||'پیک')+'</b><strong>'+done+' از '+stops.length+' تحویل</strong><div class="bar"><i style="width:'+(stops.length?done/stops.length*100:0)+'%"></i></div><small>'+stops.map(s=>esc(s.orders?.customers?.full_name||'مشتری')).join('، ')+'</small></article>';}).join('')||'<p class="empty">مأموریت بازی ثبت نشده است.</p>';}
-function render(){const titles={overview:'نمای کلی عملیات',drivers:'پرونده پیک‌ها',orders:'سفارش‌های در جریان',routes:'مسیرها و هشدارها',earnings:'کارکرد روزانه'};$('#title').textContent=titles[state.tab];if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}if(state.tab==='overview')$('#view').innerHTML='<div class="stats"><article><small>پیک ثبت‌شده</small><b>'+state.drivers.length+'</b></article><article><small>پیک حاضر و فعال</small><b>'+state.drivers.filter(d=>['present','available','assigned','delivering','returning'].includes(d.operational_status)).length+'</b></article><article><small>مأموریت باز</small><b>'+state.jobs.length+'</b></article></div>'+driverTable()+'<div class="panel"><h2>پیشرفت تحویل‌ها</h2>'+jobs()+'</div><div class="panel"><h2>نقشه زنده ناوگان</h2><p>با اتصال GPS گوشی پیک‌ها و کلید محدودشده نشان، موقعیت‌ها در این قسمت نمایش داده می‌شوند.</p><div class="map">در انتظار داده موقعیت GPS</div></div>';else if(state.tab==='drivers')$('#view').innerHTML=driverTable();else if(state.tab==='orders')$('#view').innerHTML='<div class="panel"><h2>مأموریت‌ها و مشتریان</h2>'+jobs()+'</div>';else if(state.tab==='routes')$('#view').innerHTML='<div class="panel"><h2>هشدارهای مسیر</h2><p>هشدار انحراف و توقف پس از فعال‌شدن GPS ثبت و در این قسمت بررسی می‌شود.</p></div>';else $('#view').innerHTML=earningsView();if(state.tab==='earnings')document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);}
-function earningsView(){const completed=state.jobs.filter(a=>a.status==='completed');const byId=new Map(state.earnings.map(e=>[e.assignment_id,e]));const fare=state.earnings.reduce((n,e)=>n+Number(e.final_amount_toman||0),0),tips=state.earnings.reduce((n,e)=>n+Number(e.tip_toman||0),0);return '<div class="stats"><article><small>مجموع کرایه</small><b>'+money(fare)+'</b></article><article><small>مجموع انعام</small><b>'+money(tips)+'</b></article><article><small>جمع دریافتی پیک‌ها</small><b>'+money(fare+tips)+'</b></article></div><div class="panel"><h2>ثبت کرایه و انعام</h2><p>مسئول مجموعه مبلغ کرایه مسیر و انعام هر پیک را جداگانه وارد می‌کند.</p>'+(completed.map(a=>{const d=state.drivers.find(x=>x.id===a.driver_id),e=byId.get(a.id);return '<form class="earning-form" data-assignment="'+a.id+'" data-driver="'+a.driver_id+'"><b>'+esc(d?.full_name||'پیک')+'</b><small>مأموریت '+a.id.slice(0,8)+'</small><label>کرایه مسیر (تومان)<input name="fare" type="number" min="0" step="1000" required value="'+(e?.final_amount_toman??'')+'"></label><label>انعام (تومان)<input name="tip" type="number" min="0" step="1000" value="'+(e?.tip_toman??0)+'"></label><button type="submit">'+(e?'به‌روزرسانی':'ثبت مبالغ')+'</button></form>';}).join('')||'<p class="empty">مأموریت تکمیل‌شده‌ای برای ثبت وجود ندارد.</p>')+'</div><div class="panel"><h2>سوابق مالی</h2><table><thead><tr><th>پیک</th><th>کرایه</th><th>انعام</th><th>جمع</th></tr></thead><tbody>'+state.earnings.map(e=>{const d=state.drivers.find(x=>x.id===e.driver_id);return '<tr><td>'+esc(d?.full_name||'—')+'</td><td>'+money(e.final_amount_toman)+'</td><td>'+money(e.tip_toman)+'</td><td><b>'+money(Number(e.final_amount_toman||0)+Number(e.tip_toman||0))+'</b></td></tr>';}).join('')+'</tbody></table></div>';}
-async function saveEarning(ev){ev.preventDefault();if(state.saving)return;state.saving=true;const f=ev.currentTarget,fd=new FormData(f),fare=Number(fd.get('fare')),tip=Number(fd.get('tip')||0);if(!Number.isSafeInteger(fare)||fare<0||!Number.isSafeInteger(tip)||tip<0){alert('مبالغ باید عدد صحیح و غیرمنفی باشند.');state.saving=false;return;}const user=(await db.auth.getUser()).data.user;const old=state.earnings.find(e=>e.assignment_id===f.dataset.assignment);const result=await db.from('route_earnings').upsert({assignment_id:f.dataset.assignment,driver_id:f.dataset.driver,route_code:'assignment:'+f.dataset.assignment,rate_snapshot_toman:old?.rate_snapshot_toman??fare,final_amount_toman:fare,tip_toman:tip,approved:true,entered_by:user.id,entered_at:new Date().toISOString()},{onConflict:'assignment_id'});state.saving=false;if(result.error){alert('خطا در ثبت: '+result.error.message);return;}await load();render();}
-async function start(){if(!db){login();return;}const {data:{session}}=await db.auth.getSession();if(!session){login();return;}const {data:{user}}=await db.auth.getUser();if(user?.app_metadata?.role!=='manager'){login();$('#err').textContent='این حساب مدیر سامانه نیست.';return;}shell();await load();render();db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},async()=>{await load();render();}).on('postgres_changes',{event:'*',schema:'public',table:'assignments'},async()=>{await load();render();}).on('postgres_changes',{event:'*',schema:'public',table:'assignment_stops'},async()=>{await load();render();}).on('postgres_changes',{event:'*',schema:'public',table:'route_earnings'},async()=>{await load();render();}).subscribe();}
+
+const env = import.meta.env;
+const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
+  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)
+  : null;
+
+const state = {
+  drivers: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [],
+  locations: [], tab: 'overview', error: '', busy: false, filters: { q: '' }
+};
+const $ = s => document.querySelector(s);
+const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
+const num = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const status = {
+  offline:'آفلاین', present:'حاضر', available:'آزاد', assigned:'دارای مأموریت',
+  delivering:'در حال تحویل', returning:'در حال بازگشت', gps_stale:'GPS قدیمی',
+  ready:'آماده تخصیص', in_delivery:'در حال ارسال', delivered:'تحویل‌شده',
+  cancelled:'لغوشده', draft:'پیش‌نویس', offered:'پیشنهادشده', accepted:'پذیرفته‌شده',
+  in_progress:'در حال انجام', completed:'تکمیل‌شده', pending:'در انتظار',
+  arrived:'رسیده', failed:'ناموفق', skipped:'ردشده', open:'باز',
+  reviewing:'در حال بررسی', dismissed:'ردشده', confirmed:'تأییدشده',
+  needs_driver_note:'نیازمند توضیح پیک'
+};
+const notice = (message, bad = false) => {
+  let el = $('#notice');
+  if (!el) { el = document.createElement('div'); el.id = 'notice'; document.body.append(el); }
+  el.textContent = message;
+  el.className = bad ? 'notice bad' : 'notice';
+  el.hidden = false;
+  window.clearTimeout(notice.timer);
+  notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
+};
+function login() {
+  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>ایمیل<input name="email" type="email" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form></main>';
+  $('#login').onsubmit = async e => {
+    e.preventDefault();
+    if (!db) { $('#err').textContent = 'پایگاه داده هنوز پیکربندی نشده است.'; return; }
+    const f = new FormData(e.target);
+    const r = await db.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
+    if (r.error) $('#err').textContent = r.error.message; else start();
+  };
+}
+function shell() {
+  $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="earnings">کرایه و انعام</button></nav><button id="logout">خروج</button></aside><main><header><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div><span class="connection">● اتصال پنل</span></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+  $('#logout').onclick = async () => { await db.auth.signOut(); login(); };
+}
+async function load() {
+  state.error = '';
+  const queries = await Promise.all([
+    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,created_at').order('full_name'),
+    db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
+    db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
+    db.from('assignments').select('id,driver_id,shift_id,vehicle_id,status,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(full_name),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone)))').order('created_at',{ascending:false}).limit(300),
+    db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
+    db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
+    db.from('location_pings').select('id,driver_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(500)
+  ]);
+  const failed = queries.find(q => q.error);
+  if (failed) { state.error = failed.error.message; return; }
+  [state.drivers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations] = queries.map(q => q.data || []);
+}
+const activeStatuses = ['present','available','assigned','delivering','returning'];
+const openJobs = () => state.jobs.filter(a => ['offered','accepted','in_progress','returning'].includes(a.status));
+function button(label, action, cls='') { return '<button type="button" class="'+cls+'" data-action="'+action+'">'+label+'</button>'; }
+function table(headers, rows, empty='موردی برای نمایش وجود ندارد.') {
+  return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(rows || []).join('')+'</tbody></table>'+(rows.length ? '' : '<p class="empty">'+empty+'</p>')+'</div>';
+}
+function searchBox(placeholder='جست‌وجو...') { return '<input class="search" id="search" placeholder="'+placeholder+'" value="'+esc(state.filters.q)+'">'; }
+function stat(label,value) { return '<article><small>'+label+'</small><b>'+value+'</b></article>'; }
+function driverRows() {
+  const q=state.filters.q.trim().toLowerCase();
+  return state.drivers.filter(d=>!q || [d.full_name,d.phone,d.employee_code].some(v=>String(v||'').toLowerCase().includes(q))).map(d=>'<tr><td><b>'+esc(d.full_name)+'</b><small>'+esc(d.employee_code||'بدون کد')+'</small></td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(d.is_active?'فعال':'غیرفعال')+'</td><td>'+state.jobs.filter(a=>a.driver_id===d.id && !['completed','cancelled'].includes(a.status)).length+'</td><td>'+button('ویرایش','edit-driver:'+d.id)+'</td></tr>');
+}
+function customerRows() {
+  const q=state.filters.q.trim().toLowerCase();
+  return state.customers.filter(c=>!q || [c.full_name,c.phone,c.address].some(v=>String(v||'').toLowerCase().includes(q))).map(c=>'<tr><td><b>'+esc(c.full_name)+'</b></td><td>'+esc(c.phone||'—')+'</td><td>'+esc(c.address)+'</td><td>'+state.orders.filter(o=>o.customer_id===c.id).length+'</td><td>'+button('ویرایش','edit-customer:'+c.id)+'</td></tr>');
+}
+function orderRows() {
+  const q=state.filters.q.trim().toLowerCase();
+  return state.orders.filter(o=>!q || [o.order_number,o.customers?.full_name,o.customers?.phone].some(v=>String(v||'').toLowerCase().includes(q))).map(o=>'<tr><td><b>'+esc(o.order_number)+'</b></td><td>'+esc(o.customers?.full_name||'—')+'<small>'+esc(o.customers?.phone||'')+'</small></td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status]||o.status)+'</td><td>'+esc(o.time_window_start?new Date(o.time_window_start).toLocaleString('fa-IR'):'—')+'</td><td>'+button('ویرایش','edit-order:'+o.id)+'</td></tr>');
+}
+function assignmentRows() {
+  return state.jobs.map(a=>'<tr><td>'+esc(a.id.slice(0,8))+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(status[a.status]||a.status)+'</td><td>'+num((a.assignment_stops||[]).length)+'</td><td>'+num((a.assignment_stops||[]).filter(s=>s.status==='delivered').length)+'</td><td>'+button('جزئیات','show-job:'+a.id)+'</td></tr>');
+}
+function overview() {
+  const today=new Date(); today.setHours(0,0,0,0);
+  const todayOrders=state.orders.filter(o=>new Date(o.created_at)>=today);
+  const todayDone=state.jobs.filter(a=>a.status==='completed' && new Date(a.completed_at||a.created_at)>=today);
+  const latest=state.locations.reduce((m,p)=>{if(!m[p.driver_id] || new Date(p.recorded_at)>new Date(m[p.driver_id].recorded_at))m[p.driver_id]=p;return m;},{});
+  return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','آخرین GPS','زمان ثبت موقعیت'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?new Date(p.recorded_at).toLocaleString('fa-IR'):'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وضعیت','توقف‌ها','تحویل'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><h2>نقشه و موقعیت‌های دریافت‌شده</h2><p>آخرین مختصات دریافتی در جدول ناوگان نمایش داده می‌شود. نمایش نقشه تعاملی نشان پس از تنظیم کلید وب و کتابخانه نقشه تکمیل می‌شود.</p><div class="map">'+(state.locations.length?'مختصات GPS دریافت‌شده: '+num(state.locations.length)+' نقطه':'در انتظار داده GPS از اپ پیک‌ها')+'</div></div>';
+}
+function driversView() {
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا کد پرسنلی')+'</div>'+button('افزودن پیک','new-driver','primary')+'</div><div class="panel"><h2>پرونده پیک‌ها</h2>'+table(['نام و کد','شماره تماس','وضعیت','وضعیت همکاری','مأموریت باز','عملیات'],driverRows())+'</div>';
+}
+function customersView() {
+  return '<div class="toolbar"><div>'+searchBox('نام، شماره تماس یا نشانی')+'</div>'+button('افزودن مشتری','new-customer','primary')+'</div><div class="panel"><h2>دفتر مشتریان</h2>'+table(['نام مشتری','تماس','نشانی','تعداد سفارش','عملیات'],customerRows())+'</div>';
+}
+function ordersView() {
+  return '<div class="toolbar"><div>'+searchBox('شماره سفارش، نام یا شماره مشتری')+'</div>'+button('ثبت سفارش','new-order','primary')+'</div><div class="panel"><h2>مدیریت سفارش‌ها</h2>'+table(['شماره سفارش','مشتری','تعداد بسته','وضعیت','بازه تحویل','عملیات'],orderRows())+'</div>';
+}
+function assignmentsView() {
+  const ready=state.orders.filter(o=>o.status==='ready');
+  return '<div class="toolbar"><p>ساخت مأموریت از سفارش‌های آماده و تخصیص به پیک فعال</p>'+button('ساخت مأموریت','new-assignment','primary')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وضعیت','تعداد توقف','تحویل‌شده','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
+}
+function alertsView() {
+  return '<div class="panel"><h2>مرکز هشدارها</h2>'+table(['زمان','پیک','نوع هشدار','جزئیات','وضعیت','اقدام'],state.alerts.map(a=>'<tr><td>'+new Date(a.created_at).toLocaleString('fa-IR')+'</td><td>'+esc(a.drivers?.full_name||'—')+'</td><td>'+esc(a.alert_type)+'</td><td>'+esc(a.deviation_m?('انحراف '+num(a.deviation_m)+' متر'):a.stopped_seconds?('توقف '+num(a.stopped_seconds)+' ثانیه'):JSON.stringify(a.details||{}))+'</td><td>'+esc(status[a.status]||a.status)+'</td><td><select data-alert="'+a.id+'" class="alert-status">'+['open','reviewing','dismissed','confirmed','needs_driver_note'].map(s=>'<option value="'+s+'" '+(a.status===s?'selected':'')+'>'+status[s]+'</option>').join('')+'</select><input data-note="'+a.id+'" placeholder="یادداشت بررسی" value="'+esc(a.reviewer_note||'')">'+button('ثبت بررسی','save-alert:'+a.id)+'</td></tr>'))+'</div>';
+}
+function earningsView() {
+  const fare=state.earnings.reduce((n,e)=>n+Number(e.final_amount_toman||0),0), tips=state.earnings.reduce((n,e)=>n+Number(e.tip_toman||0),0);
+  const completed=state.jobs.filter(a=>a.status==='completed');
+  const byId=new Map(state.earnings.map(e=>[e.assignment_id,e]));
+  return '<div class="stats">'+stat('مجموع کرایه',money(fare))+stat('مجموع انعام',money(tips))+stat('جمع دریافتی',money(fare+tips))+'</div><div class="panel"><h2>ثبت کرایه و انعام مأموریت تکمیل‌شده</h2><p>مبلغ کرایه و انعام جداگانه ثبت می‌شوند. هر مأموریت فقط یک رکورد مالی دارد و ثبت مجدد همان رکورد را به‌روزرسانی می‌کند.</p>'+(completed.map(a=>{const e=byId.get(a.id);return '<form class="earning-form" data-assignment="'+a.id+'" data-driver="'+a.driver_id+'"><b>'+esc(a.drivers?.full_name||'پیک')+'</b><small>مأموریت '+a.id.slice(0,8)+'</small><label>کرایه مسیر (تومان)<input name="fare" type="number" min="0" step="1000" required value="'+(e?.final_amount_toman??'')+'"></label><label>انعام (تومان)<input name="tip" type="number" min="0" step="1000" value="'+(e?.tip_toman??0)+'"></label><button type="submit">'+(e?'به‌روزرسانی':'ثبت مبالغ')+'</button></form>';}).join('')||'<p class="empty">مأموریت تکمیل‌شده‌ای برای ثبت وجود ندارد.</p>')+'</div><div class="panel"><h2>دفتر مالی</h2>'+table(['پیک','شناسه مأموریت','کرایه','انعام','جمع','تاریخ'],state.earnings.map(e=>'<tr><td>'+esc(state.drivers.find(d=>d.id===e.driver_id)?.full_name||'—')+'</td><td>'+esc(e.assignment_id.slice(0,8))+'</td><td>'+money(e.final_amount_toman)+'</td><td>'+money(e.tip_toman)+'</td><td><b>'+money(Number(e.final_amount_toman||0)+Number(e.tip_toman||0))+'</b></td><td>'+new Date(e.entered_at).toLocaleDateString('fa-IR')+'</td></tr>'))+'</div>';
+}
+function render() {
+  const titles={overview:'نمای کلی عملیات',drivers:'مدیریت پیک‌ها',customers:'مدیریت مشتریان',orders:'مدیریت سفارش‌ها',assignments:'مدیریت مأموریت‌ها',routes:'مسیر و هشدار',earnings:'کرایه، انعام و کارکرد'};
+  $('#title').textContent=titles[state.tab];
+  if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
+  const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,earnings:earningsView};
+  $('#view').innerHTML=views[state.tab]();
+  const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
+  document.querySelectorAll('.earning-form').forEach(f=>f.onsubmit=saveEarning);
+  document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>action(b.dataset.action));
+}
+function modal(title,body) {
+  const old=$('#modal'); if(old)old.remove();
+  const el=document.createElement('div');el.id='modal';el.className='modal-backdrop';
+  el.innerHTML='<section class="modal" role="dialog" aria-modal="true"><header><h2>'+title+'</h2><button type="button" data-close>بستن</button></header>'+body+'</section>';
+  document.body.append(el);el.querySelector('[data-close]').onclick=()=>el.remove();el.onclick=e=>{if(e.target===el)el.remove();};
+}
+function field(label,name,value='',type='text',required=false,extra='') {
+  return '<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(required?'required':'')+' '+extra+'></label>';
+}
+function selectField(label,name,options,value='') {
+  return '<label>'+label+'<select name="'+name+'">'+options.map(o=>'<option value="'+o[0]+'" '+(o[0]===value?'selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+}
+function formModal(title,fields,submit) {
+  modal(title,'<form id="edit-form" class="edit-form">'+fields+'<div class="form-actions"><button type="submit" class="primary">ذخیره</button></div><small id="form-error" role="alert"></small></form>');
+  $('#edit-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await submit(f);$('#modal')?.remove();await refresh();notice('اطلاعات با موفقیت ذخیره شد.');}catch(err){$('#form-error').textContent=err.message;}}
+}
+async function saveRow(tableName,id,data) {
+  const q=id?db.from(tableName).update(data).eq('id',id):db.from(tableName).insert(data);
+  const {error}=await q; if(error)throw error;
+}
+function editDriver(id) {
+  const d=state.drivers.find(x=>x.id===id)||{};
+  formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
+    field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+field('یادداشت داخلی','notes',d.notes||'')+
+    selectField('وضعیت عملیاتی','operational_status',Object.entries(status).filter(([k])=>['offline','present','available','assigned','delivering','returning','gps_stale'].includes(k)).map(([k,v])=>[k,v]),d.operational_status||'offline')+
+    selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false)),
+    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true'}));
+}
+function editCustomer(id) {
+  const c=state.customers.find(x=>x.id===id)||{};
+  formModal(id?'ویرایش مشتری':'ثبت مشتری جدید',
+    field('نام مشتری','full_name',c.full_name||'','text',true)+field('شماره تماس','phone',c.phone||'','tel')+field('نشانی کامل','address',c.address||'','text',true)+field('عرض جغرافیایی','lat',c.lat??'','number',false,'step="any"')+field('طول جغرافیایی','lng',c.lng??'','number',false,'step="any"')+field('توضیحات تحویل','notes',c.notes||''),
+    f=>saveRow('customers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,address:f.get('address').trim(),lat:f.get('lat')?Number(f.get('lat')):null,lng:f.get('lng')?Number(f.get('lng')):null,notes:f.get('notes').trim()||null}));
+}
+function editOrder(id) {
+  const o=state.orders.find(x=>x.id===id)||{};
+  const customers=state.customers.map(c=>[c.id,c.full_name+' — '+(c.phone||c.address)]);
+  const statuses=['ready','assigned','in_delivery','delivered','cancelled'].map(k=>[k,status[k]]);
+  formModal(id?'ویرایش سفارش':'ثبت سفارش جدید',
+    field('شماره سفارش','order_number',o.order_number||'','text',true)+selectField('مشتری','customer_id',customers,o.customer_id||'')+field('تعداد بسته','package_count',o.package_count||1,'number',true,'min="1" step="1"')+field('شروع بازه تحویل','time_window_start',o.time_window_start?new Date(o.time_window_start).toISOString().slice(0,16):'','datetime-local')+field('پایان بازه تحویل','time_window_end',o.time_window_end?new Date(o.time_window_end).toISOString().slice(0,16):'','datetime-local')+selectField('وضعیت','status',statuses,o.status||'ready')+field('توضیحات تحویل','delivery_notes',o.delivery_notes||''),
+    async f=>{const data={order_number:f.get('order_number').trim(),customer_id:f.get('customer_id'),package_count:Number(f.get('package_count')),time_window_start:f.get('time_window_start')?new Date(f.get('time_window_start')).toISOString():null,time_window_end:f.get('time_window_end')?new Date(f.get('time_window_end')).toISOString():null,status:f.get('status'),delivery_notes:f.get('delivery_notes').trim()||null};if(!Number.isInteger(data.package_count)||data.package_count<1)throw Error('تعداد بسته باید عدد صحیح مثبت باشد.');if(data.time_window_start&&data.time_window_end&&data.time_window_end<data.time_window_start)throw Error('پایان بازه تحویل نمی‌تواند قبل از شروع باشد.');await saveRow('orders',id,data);});
+}
+function newAssignment() {
+  const drivers=state.drivers.filter(d=>d.is_active && ['present','available'].includes(d.operational_status));
+  const orders=state.orders.filter(o=>o.status==='ready');
+  if(!drivers.length||!orders.length){notice('برای ساخت مأموریت، حداقل یک پیک حاضر/آزاد و یک سفارش آماده لازم است.',true);return;}
+  const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')]);
+  const orderFields=orders.map(o=>'<label class="check-row"><input type="checkbox" name="orders" value="'+o.id+'"><span>'+esc(o.order_number)+' | '+esc(o.customers?.full_name||'مشتری')+' | '+num(o.package_count)+' بسته</span></label>').join('');
+  formModal('ساخت مأموریت و تخصیص پیک',selectField('پیک مسئول','driver_id',driverOptions)+ '<fieldset><legend>سفارش‌های مأموریت</legend>'+orderFields+'</fieldset>',
+    async f=>{
+      const selected=f.getAll('orders');if(!selected.length)throw Error('حداقل یک سفارش انتخاب کنید.');
+      const driver=drivers.find(d=>d.id===f.get('driver_id'));
+      const {data:a,error}=await db.from('assignments').insert({driver_id:driver.id,status:'offered'}).select('id').single();if(error)throw error;
+      const stops=selected.map((id,i)=>({assignment_id:a.id,order_id:id,stop_order:i+1,status:'pending'}));
+      const {error:se}=await db.from('assignment_stops').insert(stops);
+      if(se){await db.from('assignments').delete().eq('id',a.id);throw se;}
+      const {error:oe}=await db.from('orders').update({status:'assigned'}).in('id',selected);
+      if(oe){await db.from('assignment_stops').delete().eq('assignment_id',a.id);await db.from('assignments').delete().eq('id',a.id);throw oe;}
+      await db.from('drivers').update({operational_status:'assigned'}).eq('id',driver.id);
+    });
+}
+function showJob(id) {
+  const a=state.jobs.find(x=>x.id===id);if(!a)return;
+  modal('جزئیات مأموریت '+id.slice(0,8),'<p>پیک: '+esc(a.drivers?.full_name||'—')+' | وضعیت: '+esc(status[a.status]||a.status)+'</p>'+table(['ترتیب','سفارش','مشتری و نشانی','وضعیت'],(a.assignment_stops||[]).sort((x,y)=>x.stop_order-y.stop_order).map(s=>'<tr><td>'+num(s.stop_order)+'</td><td>'+esc(s.orders?.order_number||'—')+'</td><td>'+esc(s.orders?.customers?.full_name||'—')+'<small>'+esc(s.orders?.customers?.address||'')+'</small></td><td>'+esc(status[s.status]||s.status)+'</td></tr>'))+selectField('وضعیت مأموریت','job-status',['offered','accepted','in_progress','returning','completed','cancelled'].map(k=>[k,status[k]]),a.status)+'<label>یادداشت مدیر<input id="job-note" placeholder="توضیح تغییر وضعیت"></label><button id="save-job" class="primary">ثبت وضعیت</button>');
+  $('#save-job').onclick=async()=>{const next=$('#modal select').value;const patch={status:next};if(next==='completed')patch.completed_at=new Date().toISOString();if(next==='returning')patch.returned_at=new Date().toISOString();if(next==='in_progress')patch.started_at=new Date().toISOString();const {error}=await db.from('assignments').update(patch).eq('id',id);if(error){notice(error.message,true);return;}await db.from('audit_events').insert({actor_id:(await db.auth.getUser()).data.user.id,driver_id:a.driver_id,assignment_id:id,event_type:'manager_assignment_status_changed',event_data:{from:a.status,to:next,note:$('#job-note').value}});$('#modal').remove();await refresh();notice('وضعیت مأموریت به‌روزرسانی شد.');};
+}
+async function saveAlert(id) {
+  const next=document.querySelector('[data-alert="'+id+'"]').value;
+  const note=document.querySelector('[data-note="'+id+'"]').value;
+  const user=(await db.auth.getUser()).data.user;
+  const {error}=await db.from('route_alerts').update({status:next,reviewer_note:note,reviewer_id:user.id,reviewed_at:new Date().toISOString()}).eq('id',id);
+  if(error)throw error;await refresh();notice('بررسی هشدار ثبت شد.');
+}
+async function action(key) {
+  if(key==='new-driver')return editDriver();
+  if(key.startsWith('edit-driver:'))return editDriver(key.split(':')[1]);
+  if(key==='new-customer')return editCustomer();
+  if(key.startsWith('edit-customer:'))return editCustomer(key.split(':')[1]);
+  if(key==='new-order')return editOrder();
+  if(key.startsWith('edit-order:'))return editOrder(key.split(':')[1]);
+  if(key==='new-assignment')return newAssignment();
+  if(key.startsWith('show-job:'))return showJob(key.split(':')[1]);
+  if(key.startsWith('save-alert:')){try{await saveAlert(key.split(':')[1]);}catch(e){notice(e.message,true);}return;}
+}
+async function saveEarning(ev) {
+  ev.preventDefault();if(state.busy)return;state.busy=true;
+  const f=ev.currentTarget,fd=new FormData(f),fare=Number(fd.get('fare')),tip=Number(fd.get('tip')||0);
+  if(!Number.isSafeInteger(fare)||fare<0||!Number.isSafeInteger(tip)||tip<0){state.busy=false;notice('مبالغ باید عدد صحیح و غیرمنفی باشند.',true);return;}
+  const user=(await db.auth.getUser()).data.user;
+  const old=state.earnings.find(e=>e.assignment_id===f.dataset.assignment);
+  const {error}=await db.from('route_earnings').upsert({assignment_id:f.dataset.assignment,driver_id:f.dataset.driver,route_code:old?.route_code||'assignment:'+f.dataset.assignment,rate_snapshot_toman:old?.rate_snapshot_toman??fare,final_amount_toman:fare,tip_toman:tip,approved:true,entered_by:user.id,entered_at:new Date().toISOString()},{onConflict:'assignment_id'});
+  state.busy=false;if(error){notice('خطا در ثبت: '+error.message,true);return;}await refresh();notice('کرایه و انعام ثبت شد.');
+}
+async function refresh(){await load();render();}
+async function start() {
+  if(!db){login();return;}
+  const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
+  const {data:{user}}=await db.auth.getUser();
+  if(user?.app_metadata?.role!=='manager'){login();$('#err').textContent='این حساب مدیر سامانه نیست.';return;}
+  shell();await load();render();
+  db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'customers'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'orders'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'assignments'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'assignment_stops'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'route_earnings'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'route_alerts'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'location_pings'},refresh)
+    .subscribe();
+}
 start();
