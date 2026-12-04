@@ -51,7 +51,7 @@ function shell() {
 async function load() {
   state.error = '';
   const queries = await Promise.all([
-    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches:home_branch_id(name,code)').order('full_name'),
+    db.from('drivers').select('id,full_name,phone,employee_code,notes,operational_status,is_active,home_branch_id,dispatch_rank,last_dispatch_at,created_at,branches(name,code)').order('full_name'),
     db.from('branches').select('id,code,name,phone,address,latitude,longitude,radius_m,maps_url,is_active').eq('is_active',true).order('name'),
     db.from('customers').select('id,full_name,phone,address,lat,lng,notes,created_at').order('created_at',{ascending:false}).limit(500),
     db.from('orders').select('id,order_number,customer_id,package_count,delivery_notes,time_window_start,time_window_end,status,serving_branch_id,created_at,customers(full_name,phone,address)').order('created_at',{ascending:false}).limit(500),
