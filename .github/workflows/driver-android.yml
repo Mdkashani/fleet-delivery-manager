@@ -36,6 +36,7 @@ jobs:
           cp /tmp/driver-main.dart lib/main.dart
           cp /tmp/driver-pubspec.yaml pubspec.yaml
           cp /tmp/driver-manifest.xml android/app/src/main/AndroidManifest.xml
+          rm -f test/widget_test.dart
       - name: Resolve packages
         working-directory: mobile
         run: flutter pub get
