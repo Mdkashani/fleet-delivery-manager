@@ -146,7 +146,7 @@ function csvExport(kind) {
     assignments:{name:'assignments.csv',rows:[['شناسه','پیک','وضعیت','تعداد توقف','تحویل‌شده','ثبت'],...state.jobs.map(a=>[a.id,a.drivers?.full_name,status[a.status]||a.status,(a.assignment_stops||[]).length,(a.assignment_stops||[]).filter(s=>s.status==='delivered').length,a.created_at])]}
   };
   const data=maps[kind];if(!data)return;
-  const csv='\\uFEFF'+data.rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\\r\\n');
+  const csv='\uFEFF'+data.rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=data.name;a.click();URL.revokeObjectURL(url);
 }
 \nfunction render() {
