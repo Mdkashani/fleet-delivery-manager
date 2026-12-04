@@ -115,7 +115,27 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "chore: lock Flutter dependencies"
-            git push
+            for attempt in 1 2 3; do
+              git fetch origin "$GITHUB_REF_NAME"
+              if ! git rebase "origin/$GITHUB_REF_NAME"; then
+                git rebase --abort || true
+                if git show "origin/$GITHUB_REF_NAME:mobile/pubspec.lock" >/dev/null 2>&1; then
+                  echo "A concurrent runner already committed the Flutter lockfile."
+                  exit 0
+                fi
+                exit 1
+              fi
+              if git push origin "HEAD:$GITHUB_REF_NAME"; then
+                exit 0
+              fi
+            done
+            git fetch origin "$GITHUB_REF_NAME"
+            if git show "origin/$GITHUB_REF_NAME:mobile/pubspec.lock" >/dev/null 2>&1; then
+              echo "The Flutter lockfile is already present on the remote branch."
+            else
+              echo "Could not safely publish the Flutter lockfile."
+              exit 1
+            fi
           fi
       - name: Publish latest APK to private GitHub release
         env:
