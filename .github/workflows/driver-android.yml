@@ -110,6 +110,10 @@ jobs:
       - name: Commit resolved Flutter lockfile
         shell: bash
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] || [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "Skipping lockfile commit outside main push."
+            exit 0
+          fi
           git add mobile/pubspec.lock
           if ! git diff --cached --quiet -- mobile/pubspec.lock; then
             git config user.name "github-actions[bot]"
