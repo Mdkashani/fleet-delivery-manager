@@ -65,7 +65,7 @@ async function load() {
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
-    db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
+    db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,review_reason_code,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
     db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200)
   ]);
   const failed = queries.find(q => q.error);
@@ -135,7 +135,7 @@ function assignmentsView() {
     }).join('، ')||'هنوز پیکی انتخاب نشده';
     const cancelButtons=state.supportInvites.filter(i=>i.request_id===r.id&&i.status==='accepted'&&r.target_branch_id===state.activeBranchId).map(i=>button('لغو فراخوان پیک','cancel-support:'+i.id,'danger')).join(' ');
     const actions=r.status==='pending'?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):r.status==='approved'?button('انتخاب پیک‌های شعبه مقصد','invite-support:'+r.id)+' '+cancelButtons:cancelButtons||'—';
-    return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
+    return '<tr><td>'+esc(order?.order_number||r.order_id.slice(0,8))+'</td><td>'+esc(source)+'</td><td>'+esc(target)+'</td><td>'+num(r.requested_driver_count)+'</td><td>'+esc(r.cargo_description||'—')+(r.review_reason_code?'<small>'+esc(({staff_shortage:'کمبود پیک در شعبه',active_workload:'تراکم مأموریت‌ها',vehicle_unavailable:'نبود وسیله مناسب',cargo_capacity:'نبود ظرفیت بار',outside_service_area:'خارج از محدوده',other:'سایر دلایل'}[r.review_reason_code]||r.review_reason_code))+'</small>':'')+(r.review_note?'<small>'+esc(r.review_note)+'</small>':'')+'</td><td>'+esc(status[r.status]||r.status)+'</td><td>'+esc(invited)+'</td><td>'+actions+'</td></tr>';
   });
   return '<div class="toolbar"><p>تخصیص عادی فقط از صف شعبه مسئول انجام می‌شود.</p>'+button('ساخت مأموریت','new-assignment','primary')+button('درخواست پشتیبانی از شعبه دیگر','new-support-request')+'</div><div class="panel"><h2>فهرست مأموریت‌ها</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows())+'</div><div class="panel"><h2>درخواست‌ها و پشتیبانی بین‌شعبه‌ای</h2><p>پس از تأیید مدیر شعبه مقصد، پیک انتخاب‌شده موظف به حضور است. لغو فراخوان فقط در اختیار مدیر شعبه اصلی همان پیک است.</p>'+table(['سفارش','شعبه درخواست‌دهنده','شعبه مقصد','تعداد پیک','بار','وضعیت','پاسخ پیک‌ها','اقدام'],requestRows)+'</div><div class="panel"><h2>سفارش‌های آماده تخصیص</h2>'+table(['شماره سفارش','مشتری','بسته','وضعیت'],ready.map(o=>'<tr><td>'+esc(o.order_number)+'</td><td>'+esc(o.customers?.full_name||'—')+'</td><td>'+num(o.package_count)+'</td><td>'+esc(status[o.status])+'</td></tr>'))+'</div>';
 }
@@ -399,11 +399,27 @@ async function newSupportRequest() {
     });
 }
 async function reviewSupport(id,approve) {
-  const note=prompt(approve?'یادداشت تأیید (اختیاری)':'علت رد درخواست (اختیاری)');
-  if(note===null)return;
-  const {error}=await db.rpc('manager_review_branch_support',{p_request_id:id,p_approve:approve,p_note:note});
-  if(error){notice('تصمیم مدیر ثبت نشد: '+error.message,true);return;}
-  await refresh();notice(approve?'درخواست تأیید شد. اکنون اپراتور شعبه درخواست‌دهنده می‌تواند پیک دعوت کند.':'درخواست پشتیبانی رد شد.');
+  const reasons=[
+    ['staff_shortage','کمبود پیک در شعبه خودم'],
+    ['active_workload','تراکم مأموریت‌های فعال و نبود ظرفیت'],
+    ['vehicle_unavailable','نبود وسیله نقلیه مناسب'],
+    ['cargo_capacity','نبود ظرفیت حمل وزن یا حجم بار'],
+    ['outside_service_area','خارج از محدوده خدمت‌رسانی شعبه'],
+    ['other','سایر دلایل']
+  ];
+  const fields=(approve
+    ? '<p>با تأیید این درخواست، اپراتور شعبه درخواست‌دهنده می‌تواند پیک‌های حاضر شعبه شما را برای مأموریت انتخاب کند.</p>'
+    : '<label>علت رد درخواست<select name="reason_code" required>'+reasons.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label>')+
+    '<label>توضیح تکمیلی (اختیاری)<textarea name="note" rows="2" placeholder="توضیح کوتاه برای شعبه درخواست‌دهنده"></textarea></label>';
+  formModal(approve?'تأیید درخواست پشتیبانی':'رد درخواست پشتیبانی',fields,async f=>{
+    const {error}=await db.rpc('manager_review_branch_support',{
+      p_request_id:id,
+      p_approve:approve,
+      p_note:f.get('note').trim()||null,
+      p_reason_code:approve?null:f.get('reason_code')
+    });
+    if(error)throw error;
+  });
 }
 async function inviteSupport(id) {
   const r=state.supportRequests.find(x=>x.id===id);if(!r)return;
