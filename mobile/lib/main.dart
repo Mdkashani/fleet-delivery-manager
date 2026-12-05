@@ -75,8 +75,8 @@ Widget _homePage(){
     Builder(builder:(context){
       final received=DateTime.tryParse(latestGps?['received_at']?.toString()??'')?.toLocal();
       final age=received==null?null:DateTime.now().difference(received).inSeconds;
-      final label=latestGps==null?'هنوز موقعیتی ثبت نشده':age!<=90?'GPS زنده':age<=300?'GPS با تأخیر':'GPS قدیمی';
-      final color=latestGps==null?Colors.grey:age!<=90?Colors.green:age<=300?Colors.orange:Colors.red;
+      final label=latestGps==null?'هنوز موقعیتی ثبت نشده':(age!=null&&age<=90)?'GPS زنده':(age!=null&&age<=300)?'GPS با تأخیر':'GPS قدیمی';
+      final color=latestGps==null?Colors.grey:(age!=null&&age<=90)?Colors.green:(age!=null&&age<=300)?Colors.orange:Colors.red;
       final stamp=received==null?'':received.toString().substring(0,16);
       return Card(child:ListTile(
         leading:Icon(Icons.gps_fixed,color:color),
