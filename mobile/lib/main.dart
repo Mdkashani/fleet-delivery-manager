@@ -31,7 +31,7 @@ class Login extends StatefulWidget { const Login({super.key}); @override State<L
 class _LoginState extends State<Login>{final phone=TextEditingController(),p=TextEditingController();String err='';bool busy=false;Future<void> go()async{setState(()=>busy=true);try{final number=normalizeIranianPhone(phone.text.trim());await Supabase.instance.client.auth.signInWithPassword(phone:number,password:p.text);}catch(x){setState(()=>err=x.toString());}finally{if(mounted)setState(()=>busy=false);}}@override Widget build(BuildContext c)=>Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:76,height:76,decoration:BoxDecoration(color:const Color(0xff151515),borderRadius:BorderRadius.circular(24)),child:const Icon(Icons.route_rounded,size:42,color:Color(0xffc91f32))),const SizedBox(height:14),const Text('محمد ششم، پیک',style:TextStyle(fontSize:24)),const SizedBox(height:8),const Text('ورود با شماره موبایل',style:TextStyle(color:Colors.black54)),TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'شماره موبایل',hintText:'0912xxxxxxx')),TextField(controller:p,obscureText:true,decoration:const InputDecoration(labelText:'رمز عبور')),if(err.isNotEmpty)Text(err,style:const TextStyle(color:Colors.red)),const SizedBox(height:8),FilledButton(onPressed:busy?null:go,child:Text(busy?'در حال ورود':'ورود'))])))));}
 String vehicleName(dynamic type)=>({'motorcycle':'موتور','pickup':'وانت','van':'ون','other':'سایر'})[type]??'تعیین‌نشده';
 class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
-class _HomeState extends State<Home>{final db=Supabase.instance.client;Map<String,dynamic>? driver,activeShift;List<Map<String,dynamic>> jobs=[];List<Map<String,dynamic>> vehicles=[];List<Map<String,dynamic>> branches=[];List<Map<String,dynamic>> supportInvites=[];Map<String,dynamic>? earnings;String? selectedVehicleId,selectedBranchId;bool shift=false,loading=true,alertsBound=false;String msg='';@override void initState(){super.initState();load();}Future<Position> gps()async{if(!await Geolocator.isLocationServiceEnabled())throw Exception('GPS خاموش است');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('مجوز GPS لازم است');return Geolocator.getCurrentPosition();}
+class _HomeState extends State<Home>{int tab=0;final db=Supabase.instance.client;Map<String,dynamic>? driver,activeShift;List<Map<String,dynamic>> jobs=[];List<Map<String,dynamic>> vehicles=[];List<Map<String,dynamic>> branches=[];List<Map<String,dynamic>> supportInvites=[];Map<String,dynamic>? earnings;String? selectedVehicleId,selectedBranchId;bool shift=false,loading=true,alertsBound=false;String msg='';@override void initState(){super.initState();load();}Future<Position> gps()async{if(!await Geolocator.isLocationServiceEnabled())throw Exception('GPS خاموش است');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('مجوز GPS لازم است');return Geolocator.getCurrentPosition();}
 Future<void> load()async{try{final u=db.auth.currentUser!;final d=await db.from('drivers').select().eq('user_id',u.id).maybeSingle();if(d==null){setState(() { msg='پرونده پیک به حساب ورود متصل نیست.'; loading=false; });return;}final s=await db.from('shifts').select().eq('driver_id',d['id']).eq('status','active').maybeSingle();final v=await db.from('vehicles').select('id,vehicle_type,plate_number,label').eq('driver_id',d['id']).eq('is_active',true);final b=d['home_branch_id']==null?[]:await db.from('branches').select('id,name,address,radius_m').eq('id',d['home_branch_id']).eq('is_active',true);final invites=await db.from('branch_support_request_drivers').select('id,status,invited_at,branch_support_requests(id,status,cargo_description,vehicle_type,created_at,orders(order_number,customers(full_name,address)))').eq('driver_id',d['id']).eq('status','accepted').order('invited_at',ascending:false);final en=await db.from('route_earnings').select('final_amount_toman,tip_toman,approved').eq('driver_id',d['id']).eq('approved',true);final a=await db.from('assignments').select('id,status,dispatch_branch_id,vehicle_id,cargo_weight_kg,cargo_volume_l,cargo_notes,vehicle_change_requested,vehicle_change_note,vehicles(vehicle_type,plate_number,label),assignment_stops(id,stop_order,status,orders(order_number,package_count,customers(full_name,address,lat,lng)))').eq('driver_id',d['id']).inFilter('status',['offered','accepted','in_progress','returning']);setState(() { driver=d; activeShift=s; shift=s!=null; jobs=List<Map<String,dynamic>>.from(a);vehicles=List<Map<String,dynamic>>.from(v);branches=List<Map<String,dynamic>>.from(b);supportInvites=List<Map<String,dynamic>>.from(invites);earnings={'fare':en.fold<int>(0,(n,x)=>n+(x['final_amount_toman'] as int? ?? 0)),'tips':en.fold<int>(0,(n,x)=>n+(x['tip_toman'] as int? ?? 0))};if(s!=null){selectedVehicleId=s['vehicle_id']?.toString();selectedBranchId=s['branch_id']?.toString();}selectedBranchId=d['home_branch_id']?.toString();loading=false; });if(s!=null&&!await FlutterBackgroundService().isRunning()){await startTracking(s['id'].toString(),d['id']);}if(driver!=null)subscribeMissionAlerts();}catch(x){setState(() { msg=x.toString(); loading=false; });}}
 Future<void> checkin()async{try{final p=await gps();if(vehicles.isNotEmpty&&selectedVehicleId==null)throw Exception('ابتدا وسیله نقلیه را انتخاب کنید');if(driver?['home_branch_id']==null||selectedBranchId==null)throw Exception('شعبه اصلی برای پرونده شما تعیین نشده است؛ با مدیر تماس بگیرید');final shiftId=await db.rpc('driver_start_shift',params:{'p_lat':p.latitude,'p_lng':p.longitude,'p_vehicle_id':selectedVehicleId,'p_branch_id':selectedBranchId});await startTracking(shiftId.toString(),driver!['id']);await load();}catch(x){setState(()=>msg=x.toString());}}
 Future<void> stopShift()async{try{final p=await gps();if(activeShift==null)throw Exception('شیفت فعالی پیدا نشد');await db.rpc('driver_finish_shift',params:{'p_shift_id':activeShift!['id'],'p_lat':p.latitude,'p_lng':p.longitude});FlutterBackgroundService().invoke('stop');await load();}catch(x){setState(()=>msg=x.toString());}}
@@ -42,144 +42,135 @@ Future<void> respondAssignment(String id,bool accept)async{try{String? reason;if
 Future<void> requestVehicleChange(Map<String,dynamic> j)async{final c=TextEditingController();final reason=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('درخواست تغییر وسیله'),content:TextField(controller:c,maxLines:2,decoration:const InputDecoration(hintText:'دلیل تغییر وسیله را بنویسید')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('ارسال درخواست'))]));if(reason==null)return;if(reason.isEmpty){setState(()=>msg='دلیل درخواست تغییر وسیله الزامی است');return;}try{await db.rpc('driver_request_vehicle_change',params:{'p_assignment_id':j['id'],'p_reason':reason});await load();}catch(x){setState(()=>msg=x.toString());}}
 Future<void> startReturn(String id)async{try{await db.rpc('driver_start_return',params:{'p_assignment_id':id});await load();}catch(x){setState(()=>msg=x.toString());}}
 Future<void> finishAssignment(String id)async{try{final p=await gps();await db.rpc('driver_finish_assignment',params:{'p_assignment_id':id,'p_lat':p.latitude,'p_lng':p.longitude});await load();}catch(x){setState(()=>msg=x.toString());}}
+
+Widget _homePage(){
+  final branch=branches.isEmpty?'شعبه تعیین نشده':branches.first['name']?.toString()??'شعبه اصلی';
+  final activeMinutes=activeShift?['started_at']==null?null:DateTime.now().difference(DateTime.parse(activeShift!['started_at'].toString()).toLocal()).inMinutes;
+  return ListView(padding:const EdgeInsets.all(16),children:[
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xff172d3a),borderRadius:BorderRadius.circular(20)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const Text('پنل اختصاصی پیک',style:TextStyle(color:Colors.white70)),
+      const SizedBox(height:8),
+      Text(driver?['full_name']?.toString()??'پیک',style:const TextStyle(color:Colors.white,fontSize:23,fontWeight:FontWeight.bold)),
+      const SizedBox(height:12),
+      Text(branch,style:const TextStyle(color:Colors.white)),
+      const SizedBox(height:8),
+      Row(children:[Icon(shift?Icons.radio_button_checked:Icons.radio_button_unchecked,color:shift?Colors.greenAccent:Colors.white70,size:16),const SizedBox(width:8),Text(shift?'شیفت فعال':'خارج از شیفت',style:const TextStyle(color:Colors.white))]),
+      if(activeMinutes!=null) Padding(padding:const EdgeInsets.only(top:6),child:Text('مدت حضور: ${activeMinutes~/60} ساعت و ${activeMinutes%60} دقیقه',style:const TextStyle(color:Colors.white70))),
+    ])),
+    const SizedBox(height:14),
+    Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(shift?'حضور شما ثبت شده است':'برای شروع کار در شعبه اصلی حضور خود را ثبت کنید',style:const TextStyle(fontWeight:FontWeight.w600)),
+      const SizedBox(height:10),
+      if(!shift&&vehicles.isNotEmpty) DropdownButtonFormField<String>(value:selectedVehicleId,decoration:const InputDecoration(labelText:'وسیله نقلیه'),items:vehicles.map((v)=>DropdownMenuItem(value:v['id'].toString(),child:Text('${v['label']??vehicleName(v['vehicle_type'])} ${v['plate_number']??''}'))).toList(),onChanged:(v)=>setState(()=>selectedVehicleId=v)),
+      const SizedBox(height:8),
+      FilledButton.icon(onPressed:driver==null?null:(shift?stopShift:checkin),icon:Icon(shift?Icons.logout:Icons.login),label:Text(shift?'پایان شیفت':'اعلام حضور')),
+    ]))),
+    if(msg.isNotEmpty) Card(child:Padding(padding:const EdgeInsets.all(12),child:Text(msg,style:const TextStyle(color:Colors.red)))),
+    Card(child:ListTile(leading:const Icon(Icons.assignment_outlined),title:const Text('مأموریت‌های فعال'),trailing:Text('${jobs.length}'),onTap:()=>setState(()=>tab=1))),
+    Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:const Text('درآمد تأییدشده'),subtitle:Text('کرایه: ${earnings?['fare']??0} تومان · انعام: ${earnings?['tips']??0} تومان'),onTap:()=>setState(()=>tab=3))),
+  ]);
+}
+Widget _missionsPage(){
+  return ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('مأموریت من',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
+    if(supportInvites.isNotEmpty) ...[
+      const SizedBox(height:10),
+      const Text('اعزام بین‌شعبه‌ای تأییدشده',style:TextStyle(fontWeight:FontWeight.bold)),
+      for(final inv in supportInvites) Card(child:ListTile(leading:const Icon(Icons.call_made),title:Text('درخواست پشتیبانی · ${inv['branch_support_requests']?['orders']?['order_number']??'سفارش'}'),subtitle:const Text('مدیر شعبه تأمین‌کننده اعزام را تأیید کرده است. دستور مأموریت را در فهرست زیر اجرا کنید.'),isThreeLine:true)),
+    ],
+    if(jobs.isEmpty) const Padding(padding:EdgeInsets.all(24),child:Text('در حال حاضر مأموریتی ندارید')),
+    for(final j in jobs) Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('مأموریت ${j['id'].toString().substring(0,8)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+      Text('وضعیت: ${j['status']}'),
+      Text('وسیله: ${vehicleName(j['vehicles']?['vehicle_type'])} ${j['vehicles']?['plate_number']??''}'),
+      if((j['cargo_notes']??'').toString().isNotEmpty) Text('توضیحات: ${j['cargo_notes']}'),
+      Wrap(spacing:8,children:[
+        if(j['status']=='offered') FilledButton(onPressed:()=>respondAssignment(j['id'],true),child:Text(driver?['home_branch_id']!=j['dispatch_branch_id']?'تأیید دریافت دستور':'قبول مأموریت')),
+        if(j['status']=='offered'&&driver?['home_branch_id']==j['dispatch_branch_id']) OutlinedButton(onPressed:()=>respondAssignment(j['id'],false),child:const Text('رد مأموریت')),
+        if(j['status']=='offered'||j['status']=='accepted') OutlinedButton(onPressed:()=>requestVehicleChange(j),child:const Text('درخواست تغییر وسیله')),
+        if(j['status']=='accepted'||j['status']=='in_progress') OutlinedButton(onPressed:()=>startReturn(j['id']),child:const Text('شروع بازگشت')),
+        if(j['status']=='returning') FilledButton(onPressed:()=>finishAssignment(j['id']),child:const Text('ثبت بازگشت و پایان مأموریت')),
+      ]),
+      const Divider(),
+      for(final raw in (j['assignment_stops'] as List? ?? []))
+        Builder(builder:(context){
+          final stop=Map<String,dynamic>.from(raw);
+          final order=stop['orders'] as Map? ?? {};
+          final customer=order['customers'] as Map? ?? {};
+          final stops=j['assignment_stops'] as List;
+          final delivered=stops.where((x)=>x['status']=='delivered'||x['status']=='failed').length;
+          return ListTile(contentPadding:EdgeInsets.zero,title:Text('${stop['stop_order']} از ${stops.length} · ${customer['full_name']??'مشتری'}'),subtitle:Text('${delivered} از ${stops.length} مقصد تعیین تکلیف شده\n${customer['address']??''}'),isThreeLine:true,trailing:PopupMenuButton<String>(onSelected:(v)=>updateStop(stop,v),itemBuilder:(_)=>[
+            if(stop['status']=='pending') const PopupMenuItem(value:'arrived',child:Text('رسیدم')),
+            if(stop['status']=='arrived') const PopupMenuItem(value:'delivered',child:Text('تحویل شد')),
+            if(stop['status']=='arrived') const PopupMenuItem(value:'failed',child:Text('تحویل ناموفق')),
+          ]));
+        }),
+    ]))),
+  ]);
+}
+Widget _navigationPage(){
+  final active=jobs.where((j)=>['accepted','in_progress','returning'].contains(j['status'])).toList();
+  return ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('مسیریابی',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
+    const SizedBox(height:8),
+    const Text('برای هر مقصد، مسیر در نشان باز می‌شود. موقعیت زنده در زمان شیفت ثبت می‌شود.'),
+    if(active.isEmpty) const Padding(padding:EdgeInsets.all(24),child:Text('مأموریت فعالی برای مسیریابی وجود ندارد')),
+    for(final j in active) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('مأموریت ${j['id'].toString().substring(0,8)}',style:const TextStyle(fontWeight:FontWeight.bold)),
+      for(final raw in (j['assignment_stops'] as List? ?? []))
+        Builder(builder:(context){
+          final stop=Map<String,dynamic>.from(raw);
+          final order=stop['orders'] as Map? ?? {};
+          final customer=order['customers'] as Map? ?? {};
+          return ListTile(title:Text('${stop['stop_order']} · ${customer['full_name']??'مقصد'}'),subtitle:Text(customer['address']?.toString()??'نشانی ثبت نشده'),trailing:IconButton(tooltip:'مسیریابی نشان',onPressed:()=>openNavigation(customer),icon:const Icon(Icons.navigation)));
+        }),
+    ]))),
+  ]);
+}
+Widget _earningsPage(){
+  final fare=earnings?['fare']??0;
+  final tips=earnings?['tips']??0;
+  return ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('درآمد من',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
+    const SizedBox(height:12),
+    Card(child:ListTile(leading:const Icon(Icons.payments_outlined),title:const Text('کرایه تأییدشده'),trailing:Text('$fare تومان',style:const TextStyle(fontWeight:FontWeight.bold)))),
+    Card(child:ListTile(leading:const Icon(Icons.volunteer_activism_outlined),title:const Text('انعام تأییدشده'),trailing:Text('$tips تومان',style:const TextStyle(fontWeight:FontWeight.bold)))),
+    Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet),title:const Text('جمع کل تأییدشده'),trailing:Text('${fare+tips} تومان',style:const TextStyle(fontWeight:FontWeight.bold)))),
+    const Padding(padding:EdgeInsets.all(12),child:Text('این ارقام از اطلاعات تأییدشده سرور خوانده می‌شوند. گزارش تفکیکی روزانه، ماهانه و وضعیت تسویه در مرحله بعد تکمیل می‌شود.',style:TextStyle(color:Colors.black54))),
+  ]);
+}
+Widget _accountPage(){
+  final branch=branches.isEmpty?'ثبت نشده':branches.first['name']?.toString()??'ثبت نشده';
+  final vehicle=vehicles.where((v)=>v['id'].toString()==selectedVehicleId).firstOrNull;
+  return ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('حساب کاربری',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
+    Card(child:Column(children:[
+      ListTile(leading:const Icon(Icons.person_outline),title:const Text('نام و نام خانوادگی'),subtitle:Text(driver?['full_name']?.toString()??'—')),
+      ListTile(leading:const Icon(Icons.phone_outlined),title:const Text('شماره موبایل'),subtitle:Text(db.auth.currentUser?.phone??driver?['phone']?.toString()??'—')),
+      ListTile(leading:const Icon(Icons.store_outlined),title:const Text('شعبه اصلی'),subtitle:Text(branch)),
+      ListTile(leading:const Icon(Icons.two_wheeler),title:const Text('وسیله نقلیه'),subtitle:Text(vehicle==null?'تعیین نشده':'${vehicle['label']??vehicleName(vehicle['vehicle_type'])} ${vehicle['plate_number']??''}')),
+      ListTile(leading:const Icon(Icons.verified_user_outlined),title:const Text('وضعیت حساب'),subtitle:Text(driver?['is_active']==false?'غیرفعال':'فعال')),
+    ])),
+    Card(child:ListTile(leading:const Icon(Icons.logout),title:const Text('خروج از حساب'),onTap:()=>db.auth.signOut())),
+  ]);
+}
 @override
 Widget build(BuildContext c) {
-  if (loading) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
-  }
+  const titles=['خانه','مأموریت من','مسیریابی','درآمد من','حساب کاربری'];
+  final pages=[_homePage(),_missionsPage(),_navigationPage(),_earningsPage(),_accountPage()];
   return Scaffold(
-    appBar: AppBar(
-      title: const Text('محمد ششم، پیک', style: TextStyle(fontWeight: FontWeight.w700)),
-      actions: [
-        IconButton(onPressed: () => db.auth.signOut(), icon: const Icon(Icons.logout)),
-      ],
-    ),
-    body: RefreshIndicator(
-      onRefresh: load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xff151515), Color(0xff2b2b2b)],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('پنل اختصاصی پیک', style: TextStyle(color: Color(0xffffd6da), fontSize: 12)),
-                const SizedBox(height: 8),
-                Text(driver?['full_name']?.toString() ?? 'پیک',
-                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(shift ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                        color: shift ? const Color(0xfff26b79) : Colors.white70, size: 16),
-                    const SizedBox(width: 7),
-                    Text(shift ? 'شیفت فعال' : 'خارج از شیفت', style: const TextStyle(color: Colors.white)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: ListTile(
-                title: Text(shift ? 'پایان فعالیت روزانه' : 'شروع فعالیت روزانه',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(shift
-                    ? 'ردیابی فقط تا پایان شیفت فعال است'
-                    : 'برای دریافت مأموریت ابتدا حضور خود را ثبت کنید'),
-                trailing: FilledButton(
-                  onPressed: driver == null ? null : (shift ? stopShift : checkin),
-                  child: Text(shift ? 'پایان شیفت' : 'اعلام حضور'),
-                ),
-              ),
-            ),
-          ),
-          if (branches.isNotEmpty) Card(child: ListTile(leading:const Icon(Icons.store),title:const Text('شعبه اصلی شما'),subtitle:Text(branches.first['name']?.toString()??'شعبه تعیین‌شده'),trailing:const Icon(Icons.lock_outline))),
-          if (!shift && vehicles.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12),child: DropdownButtonFormField<String>(value:selectedVehicleId,decoration:const InputDecoration(labelText:'وسیله نقلیه شیفت'),items:vehicles.map((v)=>DropdownMenuItem(value:v['id'].toString(),child:Text('${v['label']??v['vehicle_type']} ${v['plate_number']??''}'))).toList(),onChanged:(v)=>setState(()=>selectedVehicleId=v)))),
-          if (earnings != null) Card(child: ListTile(title:const Text('جمع درآمد تأییدشده'),subtitle:Text('کرایه: ${earnings!['fare']} تومان  |  انعام: ${earnings!['tips']} تومان'),leading:const Icon(Icons.account_balance_wallet))),
-          if (msg.isNotEmpty) Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(msg, style: const TextStyle(color: Colors.red)),
-          ),
-          if (supportInvites.isNotEmpty) ...[const Text('فراخوان پشتیبانی تأییدشده',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),for(final inv in supportInvites) Card(child:ListTile(title:Text('فراخوان شعبه دیگر · '+(inv['branch_support_requests']?['orders']?['order_number']?.toString()??'سفارش')),subtitle:Text('بار: '+(inv['branch_support_requests']?['cargo_description']?.toString()??'ثبت نشده')+' · وسیله: '+vehicleName(inv['branch_support_requests']?['vehicle_type'])+'\nمدیر شعبه تأیید کرده است؛ حضور در صورت تخصیص مأموریت الزامی است.'),isThreeLine:true,trailing:const Chip(label:Text('تأییدشده')))),],const Text('مأموریت‌های من', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          for (final j in jobs)
-            Card(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('مأموریت ${j['id'].toString().substring(0, 8)}',
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('وضعیت: ${j['status']}'),
-                        Text('وسیله مأموریت: ${vehicleName(j['vehicles']?['vehicle_type'])} ${j['vehicles']?['plate_number']??''}',style:const TextStyle(fontWeight:FontWeight.w600)),
-                        Text('بار: ${j['cargo_weight_kg']??'—'} کیلوگرم · ${j['cargo_volume_l']??'—'} لیتر'),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            if (j['status'] == 'offered')
-                              FilledButton(onPressed: () => respondAssignment(j['id'], true), child: Text(driver?['home_branch_id']!=j['dispatch_branch_id']?'تأیید دریافت فراخوان':'پذیرش')),
-                            if (j['status'] == 'offered' && driver?['home_branch_id']==j['dispatch_branch_id'])
-                              OutlinedButton(onPressed: () => respondAssignment(j['id'], false), child: const Text('رد مأموریت')),
-                            if (j['status'] == 'offered' || j['status'] == 'accepted')
-                              OutlinedButton(onPressed: () => requestVehicleChange(j), child: const Text('درخواست تغییر وسیله')),
-                            if (j['status'] == 'accepted' || j['status'] == 'in_progress')
-                              OutlinedButton(onPressed: () => startReturn(j['id']), child: const Text('شروع بازگشت')),
-                            if (j['status'] == 'returning')
-                              FilledButton(onPressed: () => finishAssignment(j['id']), child: const Text('رسیدم و پایان مأموریت')),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  for (final raw in (j['assignment_stops'] as List? ?? []))
-                    Builder(
-                      builder: (context) {
-                        final stop = Map<String, dynamic>.from(raw);
-                        final order = stop['orders'] as Map? ?? {};
-                        final customer = order['customers'] as Map? ?? {};
-                        final allStops = j['assignment_stops'] as List;
-                        final delivered = allStops.where((x) => x['status'] == 'delivered').length;
-                        return ListTile(
-                          title: Text('${stop['stop_order']} از ${allStops.length} — ${customer['full_name'] ?? 'مشتری'}'),
-                          subtitle: Text('${delivered} از ${allStops.length} تحویل | ${customer['address'] ?? ''}'),
-                          trailing: Row(mainAxisSize:MainAxisSize.min,children:[if(customer['lat']!=null&&customer['lng']!=null)IconButton(tooltip:'مسیریابی نشان',onPressed:()=>openNavigation(customer),icon:const Icon(Icons.navigation)),stop['status'] == 'delivered'?const Icon(Icons.check_circle,color:Colors.green):PopupMenuButton<String>(
-                                  onSelected: (value) => updateStop(stop, value),
-                                  itemBuilder: (_) => [
-                                    if (stop['status'] == 'pending')
-                                      const PopupMenuItem(value: 'arrived', child: Text('رسیدم')),
-                                    if (stop['status'] == 'arrived')
-                                      const PopupMenuItem(value: 'delivered', child: Text('تحویل دادم')),
-                                    if (stop['status'] == 'arrived')
-                                      const PopupMenuItem(value: 'failed', child: Text('تحویل ناموفق')),
-                                  ],
-                                )]),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
-          if (jobs.isEmpty)
-            const Padding(padding: EdgeInsets.all(20), child: Text('مأموریتی ندارید')),
-        ],
-      ),
-    ),
+    appBar:AppBar(title:Text(titles[tab],style:const TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+    body:RefreshIndicator(onRefresh:load,child:IndexedStack(index:tab,children:pages)),
+    bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(value)=>setState(()=>tab=value),destinations:const[
+      NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'خانه'),
+      NavigationDestination(icon:Icon(Icons.assignment_outlined),selectedIcon:Icon(Icons.assignment),label:'مأموریت'),
+      NavigationDestination(icon:Icon(Icons.navigation_outlined),selectedIcon:Icon(Icons.navigation),label:'مسیریابی'),
+      NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),selectedIcon:Icon(Icons.account_balance_wallet),label:'درآمد'),
+      NavigationDestination(icon:Icon(Icons.person_outline),selectedIcon:Icon(Icons.person),label:'حساب'),
+    ]),
   );
 }
+
 }
 
 Future<void> startTracking(String shift,String driver)async{final prefs=await SharedPreferences.getInstance();await prefs.setString('tracking_shift_id',shift);await prefs.setString('tracking_driver_id',driver);const ch=AndroidNotificationChannel('fleet_gps','ردیابی شیفت',description:'موقعیت‌یابی فقط در شیفت فعال',importance:Importance.low);await FlutterLocalNotificationsPlugin().resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ch);final svc=FlutterBackgroundService();await svc.configure(androidConfiguration:AndroidConfiguration(onStart:trackingEntry,autoStart:false,isForegroundMode:true,notificationChannelId:'fleet_gps',initialNotificationTitle:'شیفت فعال',initialNotificationContent:'ثبت موقعیت هنگام شیفت',foregroundServiceNotificationId:411),iosConfiguration:IosConfiguration());await svc.startService();svc.invoke('start',{'shift':shift,'driver':driver});}
