@@ -38,41 +38,18 @@ Future<void> stopShift()async{try{final p=await gps();if(activeShift==null)throw
 Future<void> openNavigation(Map customer)async{final lat=customer['lat'],lng=customer['lng'];if(lat==null||lng==null){setState(()=>msg='مختصات مقصد برای مسیریابی ثبت نشده است');return;}try{final p=await gps();final uri=Uri.https('nshn.ir','/',{'origin':'${p.latitude},${p.longitude}','destination':'$lat,$lng','vehicle':'d'});if(!await launchUrl(uri,mode:LaunchMode.externalApplication)){setState(()=>msg='بازکردن مسیر در نشان ممکن نشد');}}catch(x){setState(()=>msg='مسیریابی نشان انجام نشد: $x');}}
 Future<void> subscribeMissionAlerts()async{if(alertsBound)return;alertsBound=true;final channel=db.channel('driver-assignment-alerts-${driver?['id']}');channel.onPostgresChanges(event:PostgresChangeEvent.insert,schema:'public',table:'assignments',filter:PostgresChangeFilter(type:PostgresChangeFilterType.eq,column:'driver_id',value:driver?['id']),callback:(payload)async{if(payload.newRecord['status']=='offered'){const android=AndroidNotificationDetails('mission_alerts','مأموریت جدید',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(payload.newRecord['id'].hashCode, 'مأموریت جدید', 'یک مأموریت برای شما ثبت شد',const NotificationDetails(android:android));await load();}}).onPostgresChanges(event:PostgresChangeEvent.insert,schema:'public',table:'branch_support_request_drivers',filter:PostgresChangeFilter(type:PostgresChangeFilterType.eq,column:'driver_id',value:driver?['id']),callback:(payload)async{if(payload.newRecord['status']=='invited'){const android=AndroidNotificationDetails('support_invites','دعوت همکاری بین شعبه‌ای',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(payload.newRecord['id'].hashCode,'دعوت همکاری از شعبه دیگر','یک شعبه برای همکاری از شما دعوت کرده است',const NotificationDetails(android:android));await load();}}).subscribe();}
 Future<void> updateStop(Map s,String status)async{try{Position? p;if(status=='delivered')p=await gps();String? reason;if(status=='failed'){final c=TextEditingController();reason=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('علت عدم تحویل'),content:TextField(controller:c,maxLines:3,decoration:const InputDecoration(hintText:'علت را وارد کنید')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('ثبت'))]));if(reason==null)return;if(reason.isEmpty)throw Exception('ثبت علت عدم تحویل الزامی است');}await db.rpc('driver_update_stop',params:{'p_stop_id':s['id'],'p_status':status,'p_reason':reason,'p_driver_note':null,'p_lat':p?.latitude,'p_lng':p?.longitude});await load();}catch(x){setState(()=>msg=x.toString());}}
-Future<void> respondAssignment(String id,bool accept)async{try{String? reason;if(!accept){final c=TextEditingController();reason=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('علت رد مأموریت'),content:TextField(controller:c,decoration:const InputDecoration(hintText:'علت را وارد کنید')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('ثبت'))]));if(reason==null)return;if(reason.isEmpty)throw Exception('ثبت علت رد الزامی است');}await db.rpc('driver_respond_assignment',params:{'p_assignment_id':id,'p_accept':accept,'p_reason':reason});await load();}catch(x){setState(()=>msg=x.toString());}}
-Future<void> respondSupportInvitation(Map<String,dynamic> invitation,bool accept)async{
-  String? reason;
-  if(!accept){
-    const choices=[
-      'شعبه خودم کمبود نیرو دارد',
-      'در حال انجام مأموریت قبلی هستم',
-      'وسیله نقلیه در دسترس نیست',
-      'ظرفیت حمل کافی نیست',
-      'خارج از محدوده توانایی یا وسیله من است',
-      'مشکل جسمی یا اضطراری دارم',
-      'سایر موارد',
-    ];
-    var selected=choices.first;
-    final other=TextEditingController();
-    reason=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
-      title:const Text('دلیل رد دعوت همکاری'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:selected,items:choices.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)setDialog(()=>selected=v);}),
-        if(selected=='سایر موارد') TextField(controller:other,maxLines:2,decoration:const InputDecoration(hintText:'دلیل را بنویسید')),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,selected=='سایر موارد'?other.text.trim():selected),child:const Text('ثبت دلیل')),
-      ],
-    )));
-    if(reason==null)return;
-    if(reason.trim().isEmpty){setState(()=>msg='برای رد دعوت، ثبت دلیل الزامی است');return;}
-  }
+Future<String?> _declineReason()async{
+  const reasons=['وسیله نقلیه خراب است','ظرفیت حمل کافی نیست','مشکل جسمی یا اضطراری دارم','در حال انجام مأموریت قبلی هستم','خارج از محدوده توانایی یا وسیله من است','سایر موارد'];
+  final selected=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('علت رد مأموریت'),content:Column(mainAxisSize:MainAxisSize.min,children:reasons.map((reason)=>ListTile(title:Text(reason),onTap:()=>Navigator.pop(ctx,reason))).toList()),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف'))]));
+  if(selected==null||selected!='سایر موارد')return selected;
+  final note=TextEditingController();
+  return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('توضیح علت رد'),content:TextField(controller:note,maxLines:3,decoration:const InputDecoration(hintText:'علت را کوتاه توضیح دهید')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,note.text.trim().isEmpty?null:'سایر موارد: ${note.text.trim()}'),child:const Text('ثبت'))]));
+}
+Future<void> respondAssignment(String id,bool accept)async{
   try{
-    await db.rpc('driver_respond_branch_support',params:{
-      'p_invitation_id':invitation['id'],
-      'p_accept':accept,
-      'p_reason':reason,
-    });
+    String? reason;
+    if(!accept){reason=await _declineReason();if(reason==null)return;}
+    await db.rpc('driver_respond_assignment',params:{'p_assignment_id':id,'p_accept':accept,'p_reason':reason});
     await load();
   }catch(x){setState(()=>msg=x.toString());}
 }
