@@ -48,3 +48,17 @@ Flutter source: `mobile/lib/main.dart`
 - Never put a Supabase service-role/secret key in the Android app.
 - Realtime local notifications are not equivalent to push notifications; they require an active app connection.
 - A successful CI build is not proof of correct GPS behavior on a physical device.
+
+
+## CI recheck — 2026-12-05 02:45 UTC (authoritative)
+
+- [x] Android source formatting passed in run 113.
+- [x] Flutter static analysis passed in run 113.
+- [x] Release APK compilation passed in run 113; generated file was 53.4 MB.
+- [x] Confirmed run 113 failed only at the GitHub Actions artifact-upload step with the explicit error that artifact storage quota was exhausted.
+- [x] Removed the quota-bound Actions artifact upload step; successful Android builds now proceed directly to a commit-specific private GitHub Release. Release upload is skipped for pull requests.
+- [ ] Verify a new Android run reaches the runner, builds the APK, and publishes the private Release asset. Run 114 failed before any job step started; GitHub returned no job logs or step details, so its cause is not confirmed.
+- [ ] Download and install the published APK on a physical Android device.
+- [!] No APK release asset is currently confirmed. The successful compile from run 113 was not retained as an Actions artifact and no GitHub Release was created.
+
+The Android application source is not considered fully verified until a new build is completed and its private Release asset is visible.
