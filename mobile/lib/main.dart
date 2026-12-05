@@ -201,7 +201,8 @@ Widget _earningsPage(){
 }
 Widget _accountPage(){
   final branch=branches.isEmpty?'ثبت نشده':branches.first['name']?.toString()??'ثبت نشده';
-  final matches=vehicles.where((v)=>v['id'].toString()==selectedVehicleId).toList();\n  final vehicle=matches.isEmpty?null:matches.first;
+  final matches=vehicles.where((v)=>v['id'].toString()==selectedVehicleId).toList();
+  final vehicle=matches.isEmpty?null:matches.first;
   return ListView(padding:const EdgeInsets.all(16),children:[
     const Text('حساب کاربری',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
     Card(child:Column(children:[
