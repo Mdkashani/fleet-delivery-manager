@@ -3,10 +3,14 @@ on:
   push:
     paths:
       - "mobile/**"
+      - "!mobile/IMPLEMENTATION_NOTES.md"
+      - "!mobile/**/*.md"
       - ".github/workflows/driver-android.yml"
   pull_request:
     paths:
       - "mobile/**"
+      - "!mobile/IMPLEMENTATION_NOTES.md"
+      - "!mobile/**/*.md"
       - ".github/workflows/driver-android.yml"
   workflow_dispatch:
 permissions:
