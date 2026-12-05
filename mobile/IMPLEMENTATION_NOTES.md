@@ -1,43 +1,50 @@
-# Driver app implementation notes
+# Driver app implementation status
 
-The current Flutter source is in `lib/main.dart`.
+Flutter source: `mobile/lib/main.dart`
 
-Implemented in source:
-- Supabase Auth phone/password sign-in for manager-provisioned driver accounts (Iranian numbers normalized to +98)
-- Driver profile lookup through the authenticated user ID
-- Server-side shift start and finish RPCs
-- Mission list, accept/decline with reason
-- Ordered stop arrival, delivered and failed transitions
-- Server-side return start and mission completion
-- Foreground location service starter and periodic GPS insert
+## Implemented in source
 
-Database migrations required, in order after the base schema:
-1. `202612040001_add_driver_tips.sql`
-2. `202612040002_driver_workflow_rpc.sql`
-3. `202612040003_driver_workflow_hardening.sql`
-4. `202612040004_driver_checkin_rpc.sql`
-5. `202612040005_driver_gps_queue_geofence_vehicle.sql`
+- [x] Supabase Auth phone/password sign-in; Iranian mobile numbers are normalized to `+98`.
+- [x] Driver profile is resolved by authenticated user ID; inactive or unlinked driver accounts are blocked.
+- [x] Shift start and finish use server RPCs; the server records timestamps and validates the driver's home branch.
+- [x] Branch geofence is enforced server-side from `public.branches.latitude`, `longitude`, and `radius_m`; the app cannot override the coordinates.
+- [x] Vehicle selection at shift start; the server verifies the vehicle belongs to the driver.
+- [x] Mission list, accept/decline, and structured mandatory decline reasons.
+- [x] Ordered stop workflow: arrived, delivered, or failed with a mandatory reason.
+- [x] Return start and mission completion use server RPCs; a driver cannot directly cancel an accepted mission.
+- [x] Cross-branch support invitations are shown to the invited driver; accept/decline actions are connected to the server RPC.
+- [x] Declining a support invitation requires a reason; the reason is stored in `branch_support_request_drivers.response_reason` and shown in the manager web app.
+- [x] GPS foreground service records location periodically during an active shift.
+- [x] GPS points are queued locally in SharedPreferences and retried through the idempotent server ingestion RPC; queue is capped at 1,000 records.
+- [x] Supabase Realtime assignment/support events trigger local Android notifications while the app's realtime connection is active.
+- [x] Destination navigation opens the Neshan web/app route externally using the current position and destination coordinates.
+- [x] Driver earnings screen displays approved fare and tip totals from server records.
 
-Not yet complete:
-- Offline GPS queue/retry with local SharedPreferences queue and idempotent RPC ingestion (device/network verification pending)
-- Server-side store geofence enforcement via store_geofence (manager configuration and live verification pending)
-- Active vehicle selection at shift start (changing during a shift is not implemented)
-- Android geo-intent handoff for destination navigation; embedded Neshan SDK/turn-by-turn UI remains pending
-- Monthly attendance report is available in the web manager; detailed fare/tip history remains pending
-- Supabase Realtime assignment alert with local Android notification; FCM push remains pending
-- Physical-device verification of Android background tracking
-- Supabase deployment, RLS verification and end-to-end operational testing
+## Confirmed live database configuration
 
-The CI workflow creates the Android platform scaffolding and builds an APK artifact. A successful CI run is not a substitute for installing and testing on a physical Android device.
+- [x] Branch 1 geofence: latitude `35.6939722`, longitude `51.4885794`, radius `180m`.
+- [x] Tehran-Pars branch geofence: latitude `35.726777`, longitude `51.522479`, radius `180m`.
+- [x] Branch 1 dispatch is enabled.
+- [x] Tehran-Pars branch is active but dispatch is disabled.
+- [x] Server RPC `driver_start_shift` checks the driver's home branch, coordinates, radius, active vehicle ownership, and duplicate active shifts.
+- [x] Server RPC `driver_respond_branch_support` now persists a required decline reason.
 
-## Migration 005 operational note
-Before allowing driver check-in, insert the actual store coordinates into `public.store_geofence` as a manager. The new server RPC fails closed if no geofence row exists. Never place service-role credentials in the Android build.
+## Remaining work
 
+- [ ] Physical Android device testing: login, permissions, check-in/out, mission transitions, and notification behavior.
+- [ ] Verify background GPS survives screen lock, battery optimization, app restart, and intermittent connectivity on the target Android devices.
+- [ ] Verify Neshan handoff on a device with Neshan installed and without it.
+- [ ] FCM/push delivery when the app is closed or its Realtime connection is unavailable.
+- [ ] Embedded Neshan map and turn-by-turn navigation; current implementation opens Neshan externally.
+- [ ] Detailed fare/tip history with daily and monthly filters; current mobile view shows approved totals.
+- [ ] Manager-side audible attendance alert; the original supplied sound file is not present in the repository, so no substitute sound is used.
+- [ ] Create manager and driver Auth accounts, enable Phone provider, and connect each driver account to its driver profile.
+- [ ] End-to-end test with real orders, two branches, managers, and drivers.
+- [ ] Verify all Android release workflow steps and confirm the APK asset is published before distributing it.
 
-## ورود موبایلی و گزارش حضور ماهانه — ۵ دسامبر ۲۰۲۶
-- [x] ورود اپ پیک با شماره موبایل و رمز عبور؛ شماره‌های ایرانی با ۰۹ به قالب +۹۸ تبدیل می‌شوند.
-- [x] ثبت ورود همچنان از RPC سمت سرور و geofence شعبه اصلی پرونده پیک انجام می‌شود.
-- [x] گزارش ماهانه حضور در وب‌اپ: تعداد روزهای حضور، تعداد شیفت، مجموع ساعت/دقیقه، ساعت ورود و خروج هر شیفت و خروجی CSV.
-- [!] ورود تلفنی فقط پس از فعال‌سازی Phone provider و ساخت حساب Auth با شماره تأییدشده در Supabase کار می‌کند.
-- [!] فایل صوتی اختصاصی اعلان حضور هنوز در مخزن موجود نیست؛ تا دسترسی به همان فایل، صدای جایگزین به‌جای صدای اصلی قرار داده نمی‌شود.
-- [!] تست نهایی روی گوشی واقعی و تأیید صدای اعلان مدیر باقی است.
+## Important implementation boundaries
+
+- The check-in geofence is read from `public.branches`; do not configure a second competing geofence table for the same flow.
+- Never put a Supabase service-role/secret key in the Android app.
+- Realtime local notifications are not equivalent to push notifications; they require an active app connection.
+- A successful CI build is not proof of correct GPS behavior on a physical device.
