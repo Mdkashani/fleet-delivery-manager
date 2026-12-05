@@ -599,7 +599,7 @@ async function start() {
   if(!db){login();return;}
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
-  if(user?.app_metadata?.role!=='manager'){login();$('#err').textContent='این حساب مدیر سامانه نیست.';return;}
+  const metadata=user?.app_metadata||{};if(metadata.role!=='manager'||metadata.access_scope!=='global'){login();$('#err').textContent=metadata.role==='manager'&&metadata.access_scope==='branch'?'دسترسی مدیر شعبه تا زمان تکمیل سیاست‌های محدودسازی داده به شعبه خودش، غیرفعال است.':'این حساب مدیر کل سامانه نیست.';return;}
   shell();await load();render();
   db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_manager_members'},refresh)
