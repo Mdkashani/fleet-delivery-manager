@@ -9,6 +9,7 @@ values('branch_1','شعبه اول','1899','',35.6939722,51.4885794,180,true,tru
 on conflict(code) do update
 set name=excluded.name,
     phone=excluded.phone,
+    address=coalesce(public.branches.address,excluded.address),
     latitude=excluded.latitude,
     longitude=excluded.longitude,
     radius_m=excluded.radius_m,
@@ -33,28 +34,6 @@ set name=excluded.name,
     radius_m=excluded.radius_m,
     is_active=true,
     dispatch_enabled=false;
-
--- Older migrations also seeded a duplicate row under code=tehranpars.
--- Keep it inactive and move known branch references to the canonical branch_2 row.
-do $$
-declare
-  v_branch2 uuid;
-  v_legacy uuid;
-begin
-  select id into v_branch2 from public.branches where code='branch_2';
-  select id into v_legacy from public.branches where code='tehranpars';
-  if v_branch2 is not null and v_legacy is not null and v_branch2<>v_legacy then
-    update public.drivers set home_branch_id=v_branch2 where home_branch_id=v_legacy;
-    update public.orders set serving_branch_id=v_branch2 where serving_branch_id=v_legacy;
-    update public.shifts set branch_id=v_branch2 where branch_id=v_legacy;
-    update public.branch_support_requests set source_branch_id=v_branch2 where source_branch_id=v_legacy;
-    update public.branch_support_requests set target_branch_id=v_branch2 where target_branch_id=v_legacy;
-    update public.branches
-      set is_active=false,dispatch_enabled=false
-      where id=v_legacy;
-  end if;
-end;
-$$;
 
 -- Only complete, dispatch-enabled branches participate in order ownership resolution.
 create or replace function private.manager_resolve_order_branch(p_order_id uuid)
