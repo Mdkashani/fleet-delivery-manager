@@ -147,8 +147,13 @@ function initFleetMap() {
     const job=state.jobs.find(a=>a.driver_id===d.id&&['offered','accepted','in_progress','returning'].includes(a.status));
     const kind=job?.vehicles?.vehicle_type||state.vehicles.find(v=>v.driver_id===d.id&&v.is_active)?.vehicle_type||'other';
     const color=kind==='motorcycle'?'#dc2626':kind==='pickup'?'#111827':'#6b7280';
-    const marker=window.L.circleMarker([Number(p.lat),Number(p.lng)],{radius:9,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).addTo(map);
-    marker.bindPopup('<b>'+esc(d.full_name)+'</b><br>'+vehicleLabel(kind)+' · '+(job?'در مأموریت':'حاضر')+'<br>آخرین دریافت: '+new Date(p.recorded_at).toLocaleString('fa-IR'));
+    const receivedAt=p.received_at||p.recorded_at;
+    const ageSeconds=Math.max(0,(Date.now()-new Date(receivedAt).getTime())/1000);
+    const freshness=ageSeconds<=90?'GPS تازه':ageSeconds<=300?'GPS با تأخیر':'GPS قدیمی';
+    const freshnessColor=ageSeconds<=90?color:'#6b7280';
+    const accuracy=Number.isFinite(Number(p.accuracy_m))?'دقت GPS: ±'+num(Math.round(Number(p.accuracy_m)))+' متر':'دقت GPS ثبت نشده';
+    const marker=window.L.circleMarker([Number(p.lat),Number(p.lng)],{radius:9,color:'#fff',weight:2,fillColor:freshnessColor,fillOpacity:ageSeconds<=300?1:.55}).addTo(map);
+    marker.bindPopup('<b>'+esc(d.full_name)+'</b><br>'+vehicleLabel(kind)+' · '+(job?'در مأموریت':'حاضر')+'<br><b>'+freshness+'</b><br>'+accuracy+'<br>آخرین دریافت سرور: '+new Date(receivedAt).toLocaleString('fa-IR'));
     bounds.push([Number(p.lat),Number(p.lng)]);
   });
   state.jobs.filter(a=>['offered','accepted','in_progress','returning'].includes(a.status)).forEach(a=>(a.assignment_stops||[]).forEach(s=>{
