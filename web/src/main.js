@@ -60,7 +60,7 @@ async function load() {
     db.from('assignments').select('id,driver_id,dispatch_branch_id,shift_id,vehicle_id,status,vehicle_change_requested,vehicle_change_note,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(id,full_name,phone,home_branch_id),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone,lat,lng)))').order('created_at',{ascending:false}).limit(300),
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
-    db.from('location_pings').select('id,driver_id,shift_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('recorded_at',{ascending:false}).limit(2000),
+    db.from('location_pings').select('id,driver_id,shift_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('received_at',{ascending:false}).limit(2000),
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
@@ -107,20 +107,22 @@ function assignmentRows() {
 }
 function vehicleLabel(type) { return ({motorcycle:'موتور',pickup:'وانت',van:'ون',other:'سایر'})[type]||'تعیین‌نشده'; }
 function etaLabel(a) { if(!a.route_eta_seconds||!a.started_at)return '—'; return new Date(new Date(a.started_at).getTime()+a.route_eta_seconds*1000).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}); }
-function latestPings() { return state.locations.reduce((m,p)=>{const at=new Date(p.received_at||p.recorded_at).getTime();const previous=m[p.driver_id]?new Date(m[p.driver_id].received_at||m[p.driver_id].recorded_at).getTime():-1;if(!m[p.driver_id]||at>previous)m[p.driver_id]=p;return m;},{}); }
-function gpsFreshness(p) { if(!p)return 'بدون داده GPS';const age=Math.max(0,(Date.now()-new Date(p.received_at||p.recorded_at).getTime())/1000);return age<=90?'تازه':age<=300?'با تأخیر':'قدیمی'; }
+function hasCoordinates(lat,lng) { return lat!==null&&lat!==undefined&&String(lat).trim()!==''&&lng!==null&&lng!==undefined&&String(lng).trim()!==''&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lng)); }
+function serverReceivedAt(p) { const value=p?.received_at;const timestamp=value?Date.parse(value):NaN;return Number.isFinite(timestamp)?timestamp:null; }
+function latestPings() { return state.locations.reduce((m,p)=>{const at=serverReceivedAt(p);if(at===null)return m;const previous=m[p.driver_id]?serverReceivedAt(m[p.driver_id]):-1;if(!m[p.driver_id]||at>previous)m[p.driver_id]=p;return m;},{}); }
+function gpsFreshness(p) { if(!p)return 'بدون داده GPS';const received=serverReceivedAt(p);if(received===null)return 'بدون زمان دریافت سرور';const age=Math.max(0,(Date.now()-received)/1000);return age<=90?'تازه':age<=300?'با تأخیر':'قدیمی'; }
 function fleetMapView() { return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
 function initFleetMap() {
   const node=$('#fleet-map');if(!node||!window.L)return;
   const previousView=state.map?{center:state.map.getCenter(),zoom:state.map.getZoom()}:null;
   if(state.map){state.map.remove();state.map=null;}
   const branch=state.branches.find(b=>b.id===state.activeBranchId);
-  const center=branch&&Number.isFinite(Number(branch.latitude))&&Number.isFinite(Number(branch.longitude))
+  const center=branch&&hasCoordinates(branch.latitude,branch.longitude)
     ?[Number(branch.latitude),Number(branch.longitude)]:[32,53];
   const map=window.L.map(node,{zoomControl:true,scrollWheelZoom:false}).setView(center,branch?.latitude?12:5);
   window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
   const latest=latestPings(),bounds=[],tracks={};
-  state.branches.filter(b=>Number.isFinite(Number(b.latitude))&&Number.isFinite(Number(b.longitude))).forEach(b=>{
+  state.branches.filter(b=>hasCoordinates(b.latitude,b.longitude)).forEach(b=>{
     const point=[Number(b.latitude),Number(b.longitude)],radius=Number(b.radius_m)||180;
     window.L.circle(point,{radius,color:'#c91f32',weight:2,fillColor:'#c91f32',fillOpacity:.07}).addTo(map)
       .bindPopup('<b>'+esc(b.name)+'</b><br>محدوده اعلام حضور · '+num(radius)+' متر');
@@ -128,7 +130,7 @@ function initFleetMap() {
     bounds.push(point);
   });
   state.locations.forEach(p=>{
-    if(!Number.isFinite(Number(p.lat))||!Number.isFinite(Number(p.lng)))return;
+    if(!hasCoordinates(p.lat,p.lng))return;
     const key=(p.driver_id||'')+':'+(p.shift_id||'unknown');
     (tracks[key]??=[]).push(p);
   });
@@ -145,12 +147,12 @@ function initFleetMap() {
     bounds.push(...coords);
   });
   Object.values(latest).forEach(p=>{
-    const d=state.drivers.find(x=>x.id===p.driver_id);if(!d||!Number.isFinite(Number(p.lat))||!Number.isFinite(Number(p.lng)))return;
+    const d=state.drivers.find(x=>x.id===p.driver_id);if(!d||!hasCoordinates(p.lat,p.lng))return;
     const job=state.jobs.find(a=>a.driver_id===d.id&&['offered','accepted','in_progress','returning'].includes(a.status));
     const kind=job?.vehicles?.vehicle_type||state.vehicles.find(v=>v.driver_id===d.id&&v.is_active)?.vehicle_type||'other';
     const color=kind==='motorcycle'?'#dc2626':kind==='pickup'?'#111827':'#6b7280';
-    const receivedAt=p.received_at||p.recorded_at;
-    const ageSeconds=Math.max(0,(Date.now()-new Date(receivedAt).getTime())/1000);
+    const receivedAt=p.received_at;
+    const ageSeconds=receivedAt?Math.max(0,(Date.now()-new Date(receivedAt).getTime())/1000):Infinity;
     const freshness=ageSeconds<=90?'GPS تازه':ageSeconds<=300?'GPS با تأخیر':'GPS قدیمی';
     const freshnessColor=ageSeconds<=90?color:'#6b7280';
     const accuracy=Number.isFinite(Number(p.accuracy_m))?'دقت GPS: ±'+num(Math.round(Number(p.accuracy_m)))+' متر':'دقت GPS ثبت نشده';
@@ -159,7 +161,7 @@ function initFleetMap() {
     bounds.push([Number(p.lat),Number(p.lng)]);
   });
   state.jobs.filter(a=>['offered','accepted','in_progress','returning'].includes(a.status)).forEach(a=>(a.assignment_stops||[]).forEach(s=>{
-    const customer=s.orders?.customers;if(!customer||!Number.isFinite(Number(customer.lat))||!Number.isFinite(Number(customer.lng)))return;
+    const customer=s.orders?.customers;if(!customer||!hasCoordinates(customer.lat,customer.lng))return;
     const marker=window.L.circleMarker([Number(customer.lat),Number(customer.lng)],{radius:7,color:'#c91f32',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(map);
     marker.bindPopup('<b>'+esc(customer.full_name||'مشتری')+'</b><br>'+esc(a.drivers?.full_name||'پیک')+' · مقصد مأموریت');
     bounds.push([Number(customer.lat),Number(customer.lng)]);
@@ -173,7 +175,7 @@ function overview() {
   const todayDone=state.jobs.filter(a=>a.status==='completed' && new Date(a.completed_at||a.created_at)>=today);
   const latest=latestPings();
   const gpsIssues=state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)&&gpsFreshness(latest[d.id])!=='تازه');
-  return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('نیازمند بررسی GPS',num(gpsIssues.length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','وضعیت GPS','آخرین مختصات','آخرین دریافت سرور'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+esc(gpsFreshness(p))+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?new Date(p.received_at||p.recorded_at).toLocaleString('fa-IR'):'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">آخرین موقعیت GPS پیک‌ها</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span></div></div>';
+  return '<div class="stats">'+stat('کل پیک‌ها',num(state.drivers.length))+stat('پیک حاضر و فعال',num(state.drivers.filter(d=>d.is_active&&activeStatuses.includes(d.operational_status)).length))+stat('نیازمند بررسی GPS',num(gpsIssues.length))+stat('سفارش امروز',num(todayOrders.length))+stat('مأموریت باز',num(openJobs().length))+stat('تحویل تکمیل‌شده امروز',num(todayDone.length))+stat('هشدار باز',num(state.alerts.filter(a=>a.status==='open').length))+'</div><div class="panel"><h2>وضعیت ناوگان</h2>'+table(['پیک','تماس','وضعیت','وضعیت GPS','آخرین مختصات','آخرین دریافت سرور'],state.drivers.map(d=>{const p=latest[d.id];return '<tr><td>'+esc(d.full_name)+'</td><td>'+esc(d.phone||'—')+'</td><td>'+esc(status[d.operational_status]||d.operational_status)+'</td><td>'+esc(gpsFreshness(p))+'</td><td>'+(p?Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5):'داده‌ای نیست')+'</td><td>'+(p?p.received_at?new Date(p.received_at).toLocaleString('fa-IR'):'زمان دریافت سرور ثبت نشده':'—')+'</td></tr>';}))+'</div><div class="panel"><h2>مأموریت‌های در جریان</h2>'+table(['شناسه','پیک','وسیله','وضعیت','توقف','تحویل','بازگشت تقریبی','جزئیات'],assignmentRows().filter((r,i)=>openJobs().some(a=>a.id===state.jobs[i]?.id)).slice(0,12))+'</div><div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">آخرین موقعیت GPS پیک‌ها</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span></div></div>';
 }
 function driversView() {
   const managers=state.branchManagers.map(m=>{const p=state.profiles.find(x=>x.id===m.user_id);return '<tr><td>'+esc(p?.full_name||m.user_id.slice(0,8))+'</td><td>'+esc(p?.phone||'—')+'</td><td>'+esc(m.branches?.name||'—')+'</td><td>'+ (m.is_active?'فعال':'غیرفعال')+'</td><td>'+button(m.is_active?'غیرفعال‌کردن':'فعال‌کردن','toggle-branch-manager:'+m.branch_id+':'+m.user_id+':'+(!m.is_active))+'</td></tr>';});
