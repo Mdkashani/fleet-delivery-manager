@@ -67,7 +67,7 @@ async function load() {
     db.from('shifts').select('id,driver_id,branch_id,started_at,ended_at,status,checkin_lat,checkin_lng,checkout_lat,checkout_lng,drivers(full_name)').order('started_at',{ascending:false}).limit(3000),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
     db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,review_reason_code,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
-    db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at,response_reason').order('invited_at',{ascending:false}).limit(200)
+    db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200)
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
@@ -191,7 +191,7 @@ function assignmentsView() {
     const order=state.orders.find(o=>o.id===r.order_id);
     const invited=state.supportInvites.filter(i=>i.request_id===r.id).map(i=>{
       const d=state.drivers.find(x=>x.id===i.driver_id);
-      return (d?.full_name||'پیک')+' · '+({invited:'در انتظار تصمیم پیک',accepted:'پذیرفته‌شده؛ حضور الزامی',declined:'ردشده',assigned:'مأموریت پذیرفته‌شده',expired:'منقضی',cancelled:'لغوشده توسط مدیر شعبه'}[i.status]||i.status)+(i.response_reason?' · دلیل: '+i.response_reason:'');
+      return (d?.full_name||'پیک')+' · '+({invited:'در انتظار تصمیم پیک',accepted:'پذیرفته‌شده؛ حضور الزامی',declined:'ردشده',assigned:'مأموریت پذیرفته‌شده',expired:'منقضی',cancelled:'لغوشده توسط مدیر شعبه'}[i.status]||i.status);
     }).join('، ')||'هنوز پیکی انتخاب نشده';
     const cancelButtons=state.supportInvites.filter(i=>i.request_id===r.id&&['accepted','assigned'].includes(i.status)&&r.target_branch_id===state.activeBranchId).map(i=>button('لغو فراخوان پیک','cancel-support:'+i.id,'danger')).join(' ');
     const actions=r.status==='pending'?(r.target_branch_id===state.activeBranchId?button('تأیید','review-support-approve:'+r.id,'primary')+' '+button('رد','review-support-reject:'+r.id):'در انتظار تصمیم مدیر شعبه مقصد'):r.status==='approved'?(r.source_branch_id===state.activeBranchId?button('انتخاب پیک‌های شعبه مقصد','invite-support:'+r.id):'در انتظار انتخاب پیک توسط شعبه درخواست‌دهنده')+' '+cancelButtons:cancelButtons||'—';
@@ -539,7 +539,7 @@ async function inviteSupport(id) {
   const candidates=state.drivers.filter(d=>d.is_active&&d.home_branch_id===r.target_branch_id&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===r.target_branch_id));
   if(!candidates.length){notice('در شعبه مقصد پیک حاضر و آزاد وجود ندارد.',true);return;}
   const options=candidates.map(d=>'<label class="check-row"><input type="checkbox" name="drivers" value="'+d.id+'"><span>'+esc(d.full_name)+' · '+esc(d.phone||'بدون تماس')+'</span></label>').join('');
-  formModal('دعوت پیک‌های شعبه مقصد','<p>فقط پیک‌های حاضر شعبه مقصد نمایش داده می‌شوند. پس از دعوت، پیک می‌تواند همکاری را بپذیرد یا با ثبت دلیل رد کند. پس از پذیرش، لغو فراخوان فقط توسط مدیر شعبه مقصد انجام می‌شود.</p><fieldset><legend>انتخاب پیک (حداکثر '+r.requested_driver_count+')</legend>'+options+'</fieldset>',
+  formModal('دعوت پیک‌های شعبه مقصد','<p>فقط پیک‌های حاضر شعبه مقصد نمایش داده می‌شوند. پس از تأیید مدیر شعبه مقصد و انتخاب پیک، حضور پیک الزامی است و دکمه رد یا لغو در اپ پیک وجود ندارد. لغو فقط توسط مدیر شعبه مجاز انجام می‌شود.</p><fieldset><legend>انتخاب پیک (حداکثر '+r.requested_driver_count+')</legend>'+options+'</fieldset>',
     async f=>{
       const ids=f.getAll('drivers');if(!ids.length)throw Error('حداقل یک پیک انتخاب کنید.');
       if(ids.length>r.requested_driver_count)throw Error('تعداد دعوت از مقدار درخواست بیشتر است.');
