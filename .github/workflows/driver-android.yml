@@ -107,40 +107,13 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL=https://mopgnxfdmjiyxfelfsiq.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_iwYW2pwzUI2d85TV3bi_Jg_QgBLidSs
-      - name: Commit resolved Flutter lockfile
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] || [ "$GITHUB_REF_NAME" != "main" ]; then
-            echo "Skipping lockfile commit outside main push."
-            exit 0
-          fi
-          git add mobile/pubspec.lock
-          if ! git diff --cached --quiet -- mobile/pubspec.lock; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "chore: lock Flutter dependencies"
-            for attempt in 1 2 3; do
-              git fetch origin "$GITHUB_REF_NAME"
-              if ! git rebase "origin/$GITHUB_REF_NAME"; then
-                git rebase --abort || true
-                if git show "origin/$GITHUB_REF_NAME:mobile/pubspec.lock" >/dev/null 2>&1; then
-                  echo "A concurrent runner already committed the Flutter lockfile."
-                  exit 0
-                fi
-                exit 1
-              fi
-              if git push origin "HEAD:$GITHUB_REF_NAME"; then
-                exit 0
-              fi
-            done
-            git fetch origin "$GITHUB_REF_NAME"
-            if git show "origin/$GITHUB_REF_NAME:mobile/pubspec.lock" >/dev/null 2>&1; then
-              echo "The Flutter lockfile is already present on the remote branch."
-            else
-              echo "Could not safely publish the Flutter lockfile."
-              exit 1
-            fi
-          fi
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: driver-release-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish APK to a commit-specific private GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
