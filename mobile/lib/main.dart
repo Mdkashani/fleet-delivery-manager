@@ -45,6 +45,44 @@ Future<String?> _declineReason()async{
   final note=TextEditingController();
   return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('توضیح علت رد'),content:TextField(controller:note,maxLines:3,decoration:const InputDecoration(hintText:'علت را کوتاه توضیح دهید')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,note.text.trim().isEmpty?null:'سایر موارد: ${note.text.trim()}'),child:const Text('ثبت'))]));
 }
+Future<String?> _supportDeclineReason()async{
+  const reasons=[
+    'شعبه خودم کمبود نیرو دارد',
+    'در حال انجام مأموریت قبلی هستم',
+    'وسیله نقلیه در دسترس نیست',
+    'ظرفیت حمل کافی نیست',
+    'خارج از محدوده توانایی یا وسیله من است',
+    'مشکل جسمی یا اضطراری دارم',
+    'سایر موارد',
+  ];
+  final selected=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+    title:const Text('دلیل رد دعوت همکاری'),
+    content:Column(mainAxisSize:MainAxisSize.min,children:reasons.map((reason)=>ListTile(title:Text(reason),onTap:()=>Navigator.pop(ctx,reason))).toList()),
+    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف'))],
+  ));
+  if(selected==null||selected!='سایر موارد')return selected;
+  final note=TextEditingController();
+  return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+    title:const Text('توضیح علت رد'),
+    content:TextField(controller:note,maxLines:3,decoration:const InputDecoration(hintText:'علت را کوتاه توضیح دهید')),
+    actions:[
+      TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),
+      FilledButton(onPressed:()=>Navigator.pop(ctx,note.text.trim().isEmpty?null:'سایر موارد: ${note.text.trim()}'),child:const Text('ثبت')),
+    ],
+  ));
+}
+Future<void> respondSupportInvitation(Map<String,dynamic> invitation,bool accept)async{
+  try{
+    String? reason;
+    if(!accept){reason=await _supportDeclineReason();if(reason==null)return;}
+    await db.rpc('driver_respond_branch_support',params:{
+      'p_invitation_id':invitation['id'],
+      'p_accept':accept,
+      'p_reason':reason,
+    });
+    await load();
+  }catch(x){setState(()=>msg=x.toString());}
+}
 Future<void> respondAssignment(String id,bool accept)async{
   try{
     String? reason;
