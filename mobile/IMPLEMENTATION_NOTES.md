@@ -36,7 +36,9 @@ Flutter source: `mobile/lib/main.dart`
 - [ ] Verify Neshan handoff on a device with Neshan installed and without it.
 - [ ] FCM/push delivery when the app is closed or its Realtime connection is unavailable.
 - [ ] Embedded Neshan map and turn-by-turn navigation; current implementation opens Neshan externally.
-- [ ] Detailed transaction-level fare/tip history and final settlement status; daily/monthly summary and completed-mission counts are implemented.
+- [x] Recent completed-mission earnings history is displayed with approved fare/tip amounts or a clear 'not yet entered' state.
+- [x] Daily/monthly summary, completed-mission counts, and the latest settlement records are displayed.
+- [ ] Full transaction filters (date range/status) and detailed adjustment history remain.
 - [ ] Manager-side audible attendance alert; the original supplied sound file is not present in the repository, so no substitute sound is used.
 - [ ] Create manager and driver Auth accounts, enable Phone provider, and connect each driver account to its driver profile.
 - [ ] End-to-end test with real orders, two branches, managers, and drivers.
@@ -62,3 +64,7 @@ Flutter source: `mobile/lib/main.dart`
 - [!] No APK release asset is currently confirmed. The successful compile from run 113 was not retained as an Actions artifact and no GitHub Release was created.
 
 The Android application source is not considered fully verified until a new build is completed and its private Release asset is visible.
+
+
+- [x] Added a recent completed-mission earnings list in the driver app source.
+- [!] Android run 115 also failed before any step started; no logs or compiler output were provided. The new earnings-history UI has not yet been verified by CI.
