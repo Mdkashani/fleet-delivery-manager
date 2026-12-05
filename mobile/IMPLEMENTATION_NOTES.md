@@ -18,7 +18,7 @@ Flutter source: `mobile/lib/main.dart`
 - [x] GPS points are queued locally in SharedPreferences and retried through the idempotent server ingestion RPC; queue is capped at 1,000 records.
 - [x] Supabase Realtime assignment/support events trigger local Android notifications while the app's realtime connection is active.
 - [x] Destination navigation opens the Neshan web/app route externally using the current position and destination coordinates.
-- [x] Driver earnings screen displays approved fare and tip totals from server records.
+- [x] Driver earnings screen displays approved fare/tip totals plus daily and monthly summaries and completed-mission counts.
 
 ## Confirmed live database configuration
 
@@ -36,7 +36,7 @@ Flutter source: `mobile/lib/main.dart`
 - [ ] Verify Neshan handoff on a device with Neshan installed and without it.
 - [ ] FCM/push delivery when the app is closed or its Realtime connection is unavailable.
 - [ ] Embedded Neshan map and turn-by-turn navigation; current implementation opens Neshan externally.
-- [ ] Detailed fare/tip history with daily and monthly filters; current mobile view shows approved totals.
+- [ ] Detailed transaction-level fare/tip history and final settlement status; daily/monthly summary and completed-mission counts are implemented.
 - [ ] Manager-side audible attendance alert; the original supplied sound file is not present in the repository, so no substitute sound is used.
 - [ ] Create manager and driver Auth accounts, enable Phone provider, and connect each driver account to its driver profile.
 - [ ] End-to-end test with real orders, two branches, managers, and drivers.
