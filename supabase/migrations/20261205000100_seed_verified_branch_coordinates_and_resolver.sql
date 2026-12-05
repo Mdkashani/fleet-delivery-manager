@@ -16,6 +16,10 @@ set name=excluded.name,
     dispatch_enabled=true;
 
 update public.branches
+set name='شعبه تهران‌پارس (قدیمی)',is_active=false,dispatch_enabled=false
+where code='tehranpars';
+
+update public.branches
 set code='branch_2'
 where name='شعبه دوم' and code is null;
 
@@ -42,7 +46,6 @@ begin
   if v_branch2 is not null and v_legacy is not null and v_branch2<>v_legacy then
     update public.drivers set home_branch_id=v_branch2 where home_branch_id=v_legacy;
     update public.orders set serving_branch_id=v_branch2 where serving_branch_id=v_legacy;
-    update public.assignments set dispatch_branch_id=v_branch2 where dispatch_branch_id=v_legacy;
     update public.shifts set branch_id=v_branch2 where branch_id=v_legacy;
     update public.branch_support_requests set source_branch_id=v_branch2 where source_branch_id=v_legacy;
     update public.branch_support_requests set target_branch_id=v_branch2 where target_branch_id=v_legacy;
