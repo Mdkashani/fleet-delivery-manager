@@ -177,6 +177,24 @@ Widget _earningsPage(){
     Card(child:ListTile(title:const Text('امروز'),subtitle:Text('$dailyCount مأموریت'),trailing:Text('${dailyFare+dailyTips} تومان'))),
     Card(child:ListTile(title:const Text('این ماه'),subtitle:Text('$monthlyCount مأموریت'),trailing:Text('${monthlyFare+monthlyTips} تومان'))),
     const SizedBox(height:8),
+    const Text('ریز درآمد مأموریت‌ها',style:TextStyle(fontWeight:FontWeight.bold)),
+    if(earningsHistory.isEmpty) const Card(child:ListTile(title:Text('هنوز مأموریت تکمیل‌شده‌ای برای نمایش وجود ندارد'))),
+    for(final row in earningsHistory.take(10)) Builder(builder:(context){
+      final raw=row['route_earnings'];
+      final item=raw is List?(raw.isEmpty?null:raw.first):raw is Map?raw:null;
+      final date=DateTime.tryParse(row['completed_at']?.toString()??'')?.toLocal();
+      final dateLabel=date==null?'تاریخ ثبت نشده':date.toString().substring(0,16);
+      final approved=item is Map&&item['approved']==true;
+      final rowFare=approved?(item['final_amount_toman'] as num? ?? 0).toInt():0;
+      final rowTip=approved?(item['tip_toman'] as num? ?? 0).toInt():0;
+      return Card(child:ListTile(
+        leading:const Icon(Icons.receipt_long_outlined),
+        title:Text('مأموریت ${row['id'].toString().substring(0,8)}'),
+        subtitle:Text('$dateLabel · ${approved?'کرایه $rowFare تومان · انعام $rowTip تومان':'ثبت مالی نشده'}'),
+        trailing:Text(approved?'تأییدشده':'در انتظار ثبت'),
+      ));
+    }),
+    const SizedBox(height:8),
     const Text('وضعیت تسویه',style:TextStyle(fontWeight:FontWeight.bold)),
     if(settlements.isEmpty) const Card(child:ListTile(leading:Icon(Icons.hourglass_empty),title:Text('هنوز تسویه‌ای توسط مدیر ثبت نشده است'))),
     for(final settlement in settlements.take(5)) Card(child:ListTile(
