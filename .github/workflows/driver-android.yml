@@ -115,14 +115,8 @@ jobs:
           flutter build apk --release \
             --dart-define=SUPABASE_URL=https://mopgnxfdmjiyxfelfsiq.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_iwYW2pwzUI2d85TV3bi_Jg_QgBLidSs
-      - name: Upload APK build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: driver-release-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Publish APK to a commit-specific private GitHub release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
