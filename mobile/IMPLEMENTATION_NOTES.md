@@ -12,8 +12,8 @@ Flutter source: `mobile/lib/main.dart`
 - [x] Mission list, accept/decline, and structured mandatory decline reasons.
 - [x] Ordered stop workflow: arrived, delivered, or failed with a mandatory reason.
 - [x] Return start and mission completion use server RPCs; a driver cannot directly cancel an accepted mission.
-- [x] Cross-branch support invitations are shown to the invited driver; accept/decline actions are connected to the server RPC.
-- [x] Declining a support invitation requires a reason; the reason is stored in `branch_support_request_drivers.response_reason` and shown in the manager web app.
+- [x] Manager-approved cross-branch support dispatch is shown in the driver's mission screen and triggers a local notification.
+- [x] After the destination branch manager approves a support request and the source branch assigns a driver, the cross-branch dispatch is mandatory; the driver cannot reject or cancel it. A manager with authority over the driver's branch controls cancellation.
 - [x] GPS foreground service records location periodically during an active shift.
 - [x] GPS points are queued locally in SharedPreferences and retried through the idempotent server ingestion RPC; queue is capped at 1,000 records.
 - [x] Supabase Realtime assignment/support events trigger local Android notifications while the app's realtime connection is active.
@@ -27,7 +27,7 @@ Flutter source: `mobile/lib/main.dart`
 - [x] Branch 1 dispatch is enabled.
 - [x] Tehran-Pars branch is active but dispatch is disabled.
 - [x] Server RPC `driver_start_shift` checks the driver's home branch, coordinates, radius, active vehicle ownership, and duplicate active shifts.
-- [x] Server RPC `driver_respond_branch_support` now persists a required decline reason.
+- [x] Branch-support rejection reasons are recorded by the destination branch manager in `branch_support_requests.review_reason_code`.
 
 ## Remaining work
 
