@@ -112,6 +112,7 @@ function gpsFreshness(p) { if(!p)return 'بدون داده GPS';const age=Math.m
 function fleetMapView() { return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
 function initFleetMap() {
   const node=$('#fleet-map');if(!node||!window.L)return;
+  const previousView=state.map?{center:state.map.getCenter(),zoom:state.map.getZoom()}:null;
   if(state.map){state.map.remove();state.map=null;}
   const branch=state.branches.find(b=>b.id===state.activeBranchId);
   const center=branch&&Number.isFinite(Number(branch.latitude))&&Number.isFinite(Number(branch.longitude))
@@ -163,7 +164,7 @@ function initFleetMap() {
     marker.bindPopup('<b>'+esc(customer.full_name||'مشتری')+'</b><br>'+esc(a.drivers?.full_name||'پیک')+' · مقصد مأموریت');
     bounds.push([Number(customer.lat),Number(customer.lng)]);
   }));
-  if(bounds.length)map.fitBounds(bounds,{padding:[35,35],maxZoom:14});
+  if(previousView)map.setView(previousView.center,previousView.zoom);else if(bounds.length)map.fitBounds(bounds,{padding:[35,35],maxZoom:14});
   state.map=map;setTimeout(()=>map.invalidateSize(),80);
 }
 function overview() {
