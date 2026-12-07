@@ -34,11 +34,11 @@ const notice = (message, bad = false) => {
   notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
 };
 function normalizeIranPhone(value) {
-  let phone = String(value || '').replace(/[\\s().-]/g, '');
+  let phone = String(value || '').replace(/[\s().-]/g, '');
   if (phone.startsWith('+98')) phone = '0' + phone.slice(3);
   else if (phone.startsWith('0098')) phone = '0' + phone.slice(4);
   else if (phone.startsWith('98') && phone.length === 12) phone = '0' + phone.slice(2);
-  return /^09\\d{9}$/.test(phone) ? phone : null;
+  return /^09\d{9}$/.test(phone) ? phone : null;
 }
 function login() {
   $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>شماره موبایل<input name="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="09xxxxxxxxx" pattern="09[0-9]{9}" maxlength="11" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small class="form-hint">شماره موبایل ثبت‌شده برای حساب کاربری را وارد کنید.</small><small id="err" role="alert"></small></form></main>';
@@ -53,8 +53,7 @@ function login() {
     const r = await db.auth.signInWithPassword({ phone, password: f.get('password') });
     if (submit) submit.disabled = false;
     if (r.error) $('#err').textContent = 'ورود انجام نشد. شماره و رمز را بررسی کنید یا با مدیر سامانه تماس بگیرید.';
-    else await if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-start();
+    else await start();
   };
 }
 function shell() {
@@ -633,4 +632,5 @@ async function start() {
     .subscribe();
   if(!window.fleetGpsFreshnessTimer){window.fleetGpsFreshnessTimer=window.setInterval(async()=>{if(state.tab!=='overview'||state.busy||window.fleetGpsRefreshBusy)return;window.fleetGpsRefreshBusy=true;try{await refresh();}finally{window.fleetGpsRefreshBusy=false;}},30000);}
 }
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 start();
