@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "محمد ششم، پیک",
+  "short_name": "محمد ششم",
+  "description": "سامانه عملیات و مدیریت ناوگان پیک محمد ششم",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f7f7",
+  "theme_color": "#132b3a",
+  "icons": [
+    {
+      "src": "/fleet-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
