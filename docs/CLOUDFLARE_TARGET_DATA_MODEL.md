@@ -55,7 +55,7 @@ D1 فعلی فقط اسکلت staging است و 8 جدول پایه دارد؛ �
 6. هیچ migration به production یا حذف Supabase پیش از تطبیق، انتقال داده، تست و تأیید انجام نمی‌شود.
 
 ## وضعیت فعلی
-- D1 staging: 8 جدول پایه `branches, users, sessions, shifts, jobs, job_events, earnings, login_attempts`.
+- D1 staging: 11 جدول شامل 8 جدول پایه به‌علاوه `shopping_missions`, `shopping_mission_events`, `ledger_entries`؛ migration افزایشی 0002 اجرا شده است.
 - Worker staging: فقط `/health`, `/auth/login`, `/auth/me`, `/auth/logout`.
 - اپ وب و اندروید هنوز مستقیماً به Supabase متصل‌اند.
 - بنابراین سفر فروشگاهی و دفتر حساب یکپارچه هنوز پیاده‌سازی نشده‌اند؛ این سند مدل هدف است، نه ادعای اجرای قابلیت.
