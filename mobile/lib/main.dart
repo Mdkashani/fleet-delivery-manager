@@ -242,7 +242,7 @@ Widget build(BuildContext c) {
   const titles=['خانه','مأموریت من','مسیریابی','درآمد من','حساب کاربری'];
   final pages=[_homePage(),_missionsPage(),_navigationPage(),_earningsPage(),_accountPage()];
   return Scaffold(
-    appBar:AppBar(title:Text(titles[tab],style:const TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+    appBar:AppBar(leadingWidth:56,leading:Padding(padding:const EdgeInsetsDirectional.only(start:12,top:9,bottom:9),child:SvgPicture.asset('assets/fleet-mark.svg',fit:BoxFit.contain)),title:Text(titles[tab],style:const TextStyle(fontWeight:FontWeight.w700)),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
     body:RefreshIndicator(onRefresh:load,child:IndexedStack(index:tab,children:pages)),
     bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(value)=>setState(()=>tab=value),destinations:const[
       NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'خانه'),
