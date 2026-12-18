@@ -118,6 +118,17 @@ async function resolveOrderBranch(db,u,p){
  if(!await canManageBranch(db,u,bs[0].id))fail("این سفارش به شعبه‌ای خارج از محدوده دسترسی شما تعلق دارد.");
  await run(db,"UPDATE orders SET serving_branch_id=? WHERE id=?",bs[0].id,oid);return bs[0].id;
 }
+async function dispatchCandidates(db,u,p){
+ await requireManager(u);
+ const orderId=String(p.p_order_id||"");
+ const order=await one(db,"SELECT id,serving_branch_id FROM orders WHERE id=?",orderId);
+ if(!order)fail("سفارش پیدا نشد.");
+ const branchId=order.serving_branch_id||await resolveOrderBranch(db,u,{p_order_id:orderId});
+ if(!await canManageBranch(db,u,branchId))fail("مدیر شعبه مسئول سفارش نیست.");
+ const branch=await one(db,"SELECT id,name FROM branches WHERE id=? AND is_active=1 AND dispatch_enabled=1",branchId);
+ if(!branch)fail("اعزام این شعبه غیرفعال است.");
+ return await all(db,"SELECT d.id AS driver_id,d.full_name AS driver_name,d.phone,d.home_branch_id,b.name AS branch_name,1 AS is_home_branch,d.dispatch_rank,d.last_dispatch_at,d.operational_status FROM drivers d JOIN branches b ON b.id=d.home_branch_id WHERE d.home_branch_id=? AND d.is_active=1 AND d.operational_status IN ('present','available') AND EXISTS(SELECT 1 FROM shifts s WHERE s.driver_id=d.id AND s.status='active' AND s.branch_id=?) ORDER BY d.dispatch_rank ASC,d.last_dispatch_at ASC,d.full_name ASC",branchId,branchId);
+}
 async function createManualAssignment(db,u,p){
  await requireManager(u);const branch=String(p.p_dispatch_branch_id||""),driver=String(p.p_driver_id||""),vehicle=String(p.p_vehicle_id||"");
  const orders=Array.isArray(p.p_order_ids)?[...new Set(p.p_order_ids.map(String))]:[];
@@ -256,6 +267,7 @@ export async function executeRpc(env,user,name,p={}){
  case "driver_finish_assignment":return finishAssignment(db,user,p);
  case "driver_request_vehicle_change":return requestVehicleChange(db,user,p);
  case "manager_resolve_order_branch":return resolveOrderBranch(db,user,p);
+ case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
  case "manager_create_manual_assignment":return createManualAssignment(db,user,p);
  case "manager_cancel_offered_assignment":return cancelOfferedAssignment(db,user,p);
  case "manager_resolve_vehicle_change":return resolveVehicleChange(db,user,p);
