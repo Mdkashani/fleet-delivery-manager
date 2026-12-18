@@ -43,7 +43,7 @@ Future<void> stopShift()async{try{final p=await gps();if(activeShift==null)throw
 Future<void> openNavigation(Map customer)async{final lat=customer['lat'],lng=customer['lng'];if(lat==null||lng==null){setState(()=>msg='مختصات مقصد برای مسیریابی ثبت نشده است');return;}try{final p=await gps();final uri=Uri.https('nshn.ir','/',{'origin':'${p.latitude},${p.longitude}','destination':'$lat,$lng','vehicle':'d'});if(!await launchUrl(uri,mode:LaunchMode.externalApplication)){setState(()=>msg='بازکردن مسیر در نشان ممکن نشد');}}catch(x){setState(()=>msg='مسیریابی نشان انجام نشد: $x');}}
 Future<void> subscribeMissionAlerts()async{
   if(alertsBound)return;alertsBound=true;
-  final seenAssignments=<String>{},seenInvites=<String>{};
+  final seenAssignments=<String>{},seenInvites=<String>{},seenShopping=<String>{};
   Future<void> poll()async{
     if(!mounted||driver==null)return;
     try{
@@ -51,6 +51,8 @@ Future<void> subscribeMissionAlerts()async{
       for(final item in offers){final id=item['id'].toString();if(seenAssignments.add(id)){const android=AndroidNotificationDetails('mission_alerts','مأموریت جدید',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'مأموریت جدید','یک مأموریت برای شما ثبت شد',const NotificationDetails(android:android));}}
       final invites=await db.from('branch_support_request_drivers').select('id,status').eq('driver_id',driver!['id']).eq('status','accepted');
       for(final item in invites){final id=item['id'].toString();if(seenInvites.add(id)){const android=AndroidNotificationDetails('support_invites','دعوت همکاری بین شعبه‌ای',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'دعوت همکاری از شعبه دیگر','یک شعبه برای همکاری از شما دعوت کرده است',const NotificationDetails(android:android));}}
+      final shopping=await db.from('shopping_missions').select('id,status,mission_code').eq('courier_id',driver!['user_id']).inFilter('status',['awaiting_fare','offered']);
+      for(final item in shopping){final key=item['id'].toString()+'-'+item['status'].toString();if(seenShopping.add(key)){const android=AndroidNotificationDetails('shopping_missions','سفر فروشگاهی',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(key.hashCode,item['status']=='offered'?'کرایه سفر فروشگاهی اعلام شد':'سفر فروشگاهی جدید',item['mission_code']?.toString()??'یک مأموریت فروشگاهی برای شما ثبت شده است',const NotificationDetails(android:android));}}
     }catch(_){}
   }
   await poll();
