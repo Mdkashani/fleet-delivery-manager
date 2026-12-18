@@ -32,7 +32,8 @@ const RELATIONS = {
   assignments: {
     drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false },
     vehicles: { table: "vehicles", local: "vehicle_id", foreign: "id", many: false },
-    assignment_stops: { table: "assignment_stops", local: "id", foreign: "assignment_id", many: true }
+    assignment_stops: { table: "assignment_stops", local: "id", foreign: "assignment_id", many: true },
+    route_earnings: { table: "route_earnings", local: "id", foreign: "assignment_id", many: false }
   },
   assignment_stops: { orders: { table: "orders", local: "order_id", foreign: "id", many: false } },
   route_alerts: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
