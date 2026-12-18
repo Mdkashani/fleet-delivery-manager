@@ -15,7 +15,7 @@ migration شماره `0005_full_operations_schema.sql` در staging اجرا ش�
 - پیک و شیفت: `drivers`, `vehicles`, `shifts`
 - سفارش: `customers`, `orders`
 - اعزام: `assignments`, `assignment_stops`, `branch_support_requests`, `branch_support_request_drivers`
-- GPS: `location_pings`, `legacy_location_pings`
+- GPS: `location_pings` (canonical history)
 - حسابداری: `driver_route_rates`, `route_earnings`, `daily_settlements`, `daily_settlement_items`, `ledger_entries`
 - پایش: `route_alerts`, `audit_events`
 - مأموریت فروشگاهی: `shopping_missions`, `shopping_mission_events`
