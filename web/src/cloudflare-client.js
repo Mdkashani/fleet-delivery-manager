@@ -1,10 +1,11 @@
 const TOKEN_KEY = "peyk_access_token";
 const USER_KEY = "peyk_session_user";
 
-async function requestJson(baseUrl, path, { method = "GET", token, body } = {}) {
+async function requestJson(baseUrl, path, { method = "GET", token, body, extraHeaders = {} } = {}) {
   const headers = { Accept: "application/json" };
   if (token) headers.Authorization = "Bearer " + token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  Object.assign(headers, extraHeaders);
   const response = await fetch(baseUrl + path, {
     method,
     headers,
@@ -105,6 +106,16 @@ export function createCloudflareClient(baseUrl) {
       return { data: result.data?.data ?? null, error: result.data?.error ?? null };
     },
     auth: {
+      async getBootstrapStatus() {
+        return requestJson(client.baseUrl, "/auth/bootstrap-status");
+      },
+      async bootstrapManager({ secret, username, phone, display_name, password } = {}) {
+        return requestJson(client.baseUrl, "/auth/bootstrap", {
+          method: "POST",
+          body: { username, phone, display_name, password },
+          extraHeaders: { "X-Bootstrap-Secret": secret || "" }
+        });
+      },
       async signInWithPassword(credentials = {}) {
         const username = credentials.username || credentials.phone || credentials.email || "";
         const result = await requestJson(client.baseUrl, "/auth/login", {
