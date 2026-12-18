@@ -243,7 +243,7 @@ export async function executeRpc(env,user,name,p={}){
  case "manager_invite_support_drivers":return inviteSupportDrivers(db,user,p);
  case "manager_cancel_support_invitation":return cancelSupportInvitation(db,user,p);
  case "manager_closeout_day":return closeoutDay(db,user,p);
- default:fail("عملیات درخواستی پشتیبانی نمی‌شود: "+name);
+ default:return executeShoppingMissionRpc(env,user,name,p);
  }
 }
 export async function handleRpc(request,env,user){
