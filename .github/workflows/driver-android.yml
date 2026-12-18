@@ -105,7 +105,7 @@ jobs:
         run: flutter pub get
       - name: Format Dart source
         working-directory: mobile
-        run: dart format lib/main.dart
+        run: dart format lib/main.dart lib/cloudflare_api.dart
       - name: Analyze Dart source
         working-directory: mobile
         run: flutter analyze --no-pub --no-fatal-infos
@@ -113,8 +113,7 @@ jobs:
         working-directory: mobile
         run: |
           flutter build apk --release \
-            --dart-define=SUPABASE_URL=https://mopgnxfdmjiyxfelfsiq.supabase.co \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_iwYW2pwzUI2d85TV3bi_Jg_QgBLidSs
+            --dart-define=CLOUDFLARE_API_URL=https://peyk-api-staging.mostafa-d-kashani.workers.dev
       - name: Publish APK to a commit-specific private GitHub release
         if: github.event_name != 'pull_request'
         env:
