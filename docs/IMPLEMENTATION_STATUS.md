@@ -18,7 +18,7 @@
 - [x] کدهای قدیمی، migrationهای PostgreSQL، پل موقت GPS و جدول‌های prototype خالی از شاخه فعال حذف شدند.
 - [x] تنظیمات Worker فقط D1 و secret bootstrap را دارد.
 - [x] Web build موفق شد.
-- [x] نسخه پایه Flutter analyze و ساخت Release APK موفق شدند؛ نسخه فعلی UI در CI مجدداً بررسی می‌شود.
+- [x] نسخه فعلی Flutter: قالب‌بندی، flutter analyze، ساخت Release APK و انتشار فایل APK همگی موفق شدند.
 - [x] Smoke test staging برای health، bootstrap، DB، RPC، GPS و CORS در اجرای CI موفق شد.
 
 ## شواهد
@@ -26,11 +26,11 @@
 - Deployment ID فعلی: `ee3b29b09aff4d368fca61015608ed27` (نسخه `ba73990f3f999f526bbb6454cb8d7900b6061c19`)
 - Deployment قبلی: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`
 - D1: `peyk-staging`
-- Web build: `50410325288` — success؛ build جدید پس از پیام راه‌اندازی مدیر در صف است.
+- Web build: `50410738242` — success؛ Build و بررسی آسیب‌پذیری وابستگی‌ها موفق.
 - Cloudflare API tests پس از استقرار: `50410653112` — success؛ شامل syntax، health/bootstrap، رد درخواست‌های بدون احراز هویت، mission tests و D1 schema tests.
 - تست‌های حساب‌سازی پیک و مسئول شعبه: `50409944380` و `50410184248` — success.
-- Android build نسخه UI جدید: `50410352075` — در حال ساخت APK؛ analyze موفق، ساخت و انتشار هنوز نهایی نشده است.
-- APK قبلی: `driver-apk-6bad86f`؛ این فایل مربوط به کد قبلی است و نسخه نهایی تغییرات فعلی محسوب نمی‌شود.
+- Android build نسخه UI جدید: `50410352075` — success؛ تمام مراحل از جمله Release APK و انتشار GitHub Release موفق شدند.\n- APK: `driver-apk-d32af0b` — `https://github.com/Mdkashani/fleet-delivery-manager/releases/download/driver-apk-d32af0b/app-release.apk`؛ حجم 53,365,006 بایت؛ SHA-256: `7986ea2024ddd1ff6fc545a33ed2acb6989e2ebc7a6581b976189788d1a2e711`.
+- APK قبلی: `driver-apk-6bad86f`؛ نسخه جدید و معتبر برای نصب `driver-apk-d32af0b` است.
 
 ## تغییرات احراز هویت و UI در ۱۹ دسامبر
 - [x] مدیر کل: شناسه ورود نام و نام خانوادگی؛ رمز اولیه ثابت 7710 از مسیر bootstrap محافظت‌شده.
@@ -44,11 +44,11 @@
 - [x] تغییرات احراز هویت و ساخت حساب‌ها روی Worker محیط staging مستقر شد؛ secret bootstrap و اتصال D1 پس از استقرار بررسی شدند.
 
 ## باقی‌مانده
-- [ ] اجرای authenticated integration با حساب واقعی مدیر، مسئول و پیک پس از استقرار Worker.
+- [ ] ایجاد اولین حساب مدیر کل از فرم Bootstrap؛ کلید محرمانه باید توسط مالک حساب در فرم وارد شود.\n- [ ] اجرای authenticated integration با حساب واقعی مدیر، مسئول و پیک پس از ایجاد حساب‌ها.
 - [ ] تست GPS روی گوشی واقعی، قفل صفحه و قطع/وصل اینترنت.
 - [ ] مشاهده نقطه GPS واقعی روی نقشه وب.
 - [ ] محدودکردن CORS staging به دامنه واقعی پیش از production.
-- [ ] انتشار production فقط پس از تأیید staging.
+- [ ] انتشار پنل وب روی دامنه قابل دسترس و سپس انتشار production فقط پس از تأیید staging.
 
 ## محدودیت حساب‌ها
 تعداد کاربران و شیفت‌های D1 staging در زمان مهاجرت صفر بود. حساب‌های جدید طبق سیاست بالا ایجاد می‌شوند. حساب‌های قبلی فقط پس از بررسی داده‌های موجود و تطبیق شماره موبایل/پرونده پیک فعال می‌شوند؛ رمزهای قدیمی منتقل نمی‌شوند.
