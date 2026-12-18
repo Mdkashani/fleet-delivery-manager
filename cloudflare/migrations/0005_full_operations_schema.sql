@@ -7,6 +7,8 @@ ALTER TABLE branches ADD COLUMN maps_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE branches ADD COLUMN dispatch_enabled INTEGER NOT NULL DEFAULT 0 CHECK (dispatch_enabled IN (0,1));
 UPDATE branches SET code=id WHERE code IS NULL;
 UPDATE branches SET dispatch_enabled=CASE WHEN id='main' THEN 1 ELSE 0 END;
+UPDATE branches SET code='main',name='شعبه اصلی',phone='1899',latitude=35.6939722,longitude=51.4885794,radius_m=180,is_active=1,dispatch_enabled=1 WHERE id='main';
+UPDATE branches SET code='tehran-pars',name='شعبه تهران‌پارس',phone='1899',latitude=35.726777,longitude=51.522479,radius_m=180,is_active=1,dispatch_enabled=0 WHERE id='tehran-pars';
 CREATE UNIQUE INDEX IF NOT EXISTS branches_code_unique ON branches(code) WHERE code IS NOT NULL;
 
 ALTER TABLE users ADD COLUMN phone TEXT;
