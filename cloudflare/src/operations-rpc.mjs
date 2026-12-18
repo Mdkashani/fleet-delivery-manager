@@ -215,14 +215,35 @@ async function respondBranchSupport(db,u,p){
  if(r.meta?.changes!==1)fail("پاسخ دعوت ثبت نشد.");return null;
 }
 async function closeoutDay(db,u,p){
- await requireManager(u);const date=String(p.p_date||new Date(Date.now()+210*60000).toISOString().slice(0,10));if(!/^\d{4}-\d{2}-\d{2}$/.test(date))fail("تاریخ تسویه معتبر نیست.");
- const rows=await all(db,"SELECT a.id,a.driver_id,a.vehicle_id,COALESCE(e.final_amount_toman,0) fare,COALESCE(e.tip_toman,0) tip,v.vehicle_type,COUNT(st.id) stop_count,COALESCE(SUM(o.package_count),0) package_count,GROUP_CONCAT(c.full_name,'، ') customer_names FROM assignments a LEFT JOIN route_earnings e ON e.assignment_id=a.id LEFT JOIN vehicles v ON v.id=a.vehicle_id LEFT JOIN assignment_stops st ON st.assignment_id=a.id LEFT JOIN orders o ON o.id=st.order_id LEFT JOIN customers c ON c.id=o.customer_id WHERE a.status='completed' AND date(datetime(a.completed_at,'+3 hours','+30 minutes'))=? GROUP BY a.id",date);
- const grouped=new Map();for(const x of rows){if(!isGlobal(u)){const d=await one(db,"SELECT home_branch_id FROM drivers WHERE id=?",x.driver_id);if(!d||!await canManageBranch(db,u,d.home_branch_id))continue;}if(!grouped.has(x.driver_id))grouped.set(x.driver_id,[]);grouped.get(x.driver_id).push(x);}
- let count=0;for(const [did,items] of grouped){const sum=items.reduce((a,x)=>({fare:a.fare+Number(x.fare||0),tip:a.tip+Number(x.tip||0),stops:a.stops+Number(x.stop_count||0),packages:a.packages+Number(x.package_count||0)}),{fare:0,tip:0,stops:0,packages:0});
- await run(db,"INSERT INTO daily_settlements (id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,manager_id,settled_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(settlement_date,driver_id) DO NOTHING",id(),date,did,items.length,sum.stops,sum.packages,sum.fare,sum.tip,u.id,nowIso());
- const settlement=await one(db,"SELECT id FROM daily_settlements WHERE settlement_date=? AND driver_id=?",date,did);if(!settlement)continue;
- for(const x of items)await run(db,"INSERT INTO daily_settlement_items (id,settlement_id,assignment_id,customer_names,package_count,fare_toman,tip_toman,vehicle_type) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(settlement_id,assignment_id) DO NOTHING",id(),settlement.id,x.id,x.customer_names||"",Number(x.package_count||0),Number(x.fare||0),Number(x.tip||0),x.vehicle_type||null);
- count++;}return count;
+ await requireManager(u);
+ const date=String(p.p_date||new Date(Date.now()+210*60000).toISOString().slice(0,10));
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))fail("تاریخ تسویه معتبر نیست.");
+ const assignments=await all(db,"SELECT a.id,a.driver_id,a.dispatch_branch_id,a.vehicle_id,COALESCE(e.final_amount_toman,0) fare,COALESCE(e.tip_toman,0) tip,v.vehicle_type,COUNT(st.id) stop_count,COALESCE(SUM(o.package_count),0) package_count,GROUP_CONCAT(c.full_name,'، ') customer_names FROM assignments a LEFT JOIN route_earnings e ON e.assignment_id=a.id LEFT JOIN vehicles v ON v.id=a.vehicle_id LEFT JOIN assignment_stops st ON st.assignment_id=a.id LEFT JOIN orders o ON o.id=st.order_id LEFT JOIN customers c ON c.id=o.customer_id WHERE a.status='completed' AND date(datetime(a.completed_at,'+3 hours','+30 minutes'))=? GROUP BY a.id",date);
+ const missions=await all(db,"SELECT m.id,m.branch_id,m.courier_id,m.mission_code,m.destination,m.fare_toman,d.id AS driver_id FROM shopping_missions m JOIN drivers d ON d.user_id=m.courier_id WHERE m.status='completed' AND date(datetime(m.completed_at,'+3 hours','+30 minutes'))=?",date);
+ const grouped=new Map();
+ const ensure=driverId=>{if(!grouped.has(driverId))grouped.set(driverId,{assignments:[],missions:[]});return grouped.get(driverId);};
+ for(const item of assignments){if(!await canManageBranch(db,u,item.dispatch_branch_id))continue;ensure(item.driver_id).assignments.push(item);}
+ for(const item of missions){if(!await canManageBranch(db,u,item.branch_id))continue;ensure(item.driver_id).missions.push(item);}
+ let count=0;
+ for(const [driverId,items] of grouped){
+  const sums=items.assignments.reduce((a,x)=>({fare:a.fare+Number(x.fare||0),tip:a.tip+Number(x.tip||0),stops:a.stops+Number(x.stop_count||0),packages:a.packages+Number(x.package_count||0)}),{fare:0,tip:0,stops:0,packages:0});
+  const missionFare=items.missions.reduce((n,x)=>n+Number(x.fare_toman||0),0);
+  const settlementId=(await one(db,"SELECT id FROM daily_settlements WHERE settlement_date=? AND driver_id=?",date,driverId))?.id||id();
+  await run(db,"INSERT INTO daily_settlements (id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,manager_id,settled_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(settlement_date,driver_id) DO UPDATE SET assignment_count=excluded.assignment_count,stop_count=excluded.stop_count,package_count=excluded.package_count,fare_total_toman=excluded.fare_total_toman,tip_total_toman=excluded.tip_total_toman,manager_id=excluded.manager_id,settled_at=excluded.settled_at",
+   settlementId,date,driverId,items.assignments.length,sums.stops,sums.packages,sums.fare+missionFare,sums.tip,u.id,nowIso());
+  const settlement=await one(db,"SELECT id FROM daily_settlements WHERE settlement_date=? AND driver_id=?",date,driverId);
+  if(!settlement)continue;
+  for(const x of items.assignments){
+   await run(db,"INSERT INTO daily_settlement_items (id,settlement_id,assignment_id,customer_names,package_count,fare_toman,tip_toman,vehicle_type) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(settlement_id,assignment_id) DO UPDATE SET customer_names=excluded.customer_names,package_count=excluded.package_count,fare_toman=excluded.fare_toman,tip_toman=excluded.tip_toman,vehicle_type=excluded.vehicle_type",
+    id(),settlement.id,x.id,x.customer_names||"",Number(x.package_count||0),Number(x.fare||0),Number(x.tip||0),x.vehicle_type||null);
+  }
+  for(const m of items.missions){
+   await run(db,"INSERT INTO daily_settlement_mission_items (id,settlement_id,mission_id,fare_toman) VALUES (?,?,?,?) ON CONFLICT(mission_id) DO UPDATE SET settlement_id=excluded.settlement_id,fare_toman=excluded.fare_toman",
+    id(),settlement.id,m.id,Number(m.fare_toman||0));
+  }
+  count++;
+ }
+ return count;
 }
 export async function executeRpc(env,user,name,p={}){
  const db=env.DB;
