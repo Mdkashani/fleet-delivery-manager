@@ -23,7 +23,7 @@
 
 ## شواهد
 - Cloudflare Worker: `peyk-api-staging`
-- Deployment ID: `fd1f6f6651b949e380f636b1ee2cd89d`
+- Deployment ID: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`
 - D1: `peyk-staging`
 - Web build: `50353377462` — success.
 - Android build: `50351747330` — success.
