@@ -2,13 +2,14 @@ import { createClient } from '@supabase/supabase-js';
 import './style.css';
 
 const env = import.meta.env;
+const cloudflareApiUrl = env.VITE_CLOUDFLARE_API_URL || 'https://peyk-api-staging.mostafa-d-kashani.workers.dev';
 const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
   ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)
   : null;
 
 const state = {
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], shifts: [], shiftHistory: [], settlements: [], attendanceMonth: new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0'), tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
+  locations: [], gpsBridgeStatus: 'unknown', shifts: [], shiftHistory: [], settlements: [], attendanceMonth: new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0'), tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
@@ -60,7 +61,26 @@ async function load() {
     db.from('assignments').select('id,driver_id,dispatch_branch_id,shift_id,vehicle_id,status,vehicle_change_requested,vehicle_change_note,cargo_weight_kg,cargo_volume_l,cargo_notes,route_distance_m,route_eta_seconds,accepted_at,started_at,returned_at,completed_at,created_at,drivers(id,full_name,phone,home_branch_id),vehicles(vehicle_type,plate_number,label),assignment_stops(id,order_id,stop_order,status,arrived_at,delivered_at,failure_reason,orders(order_number,package_count,customers(full_name,address,phone,lat,lng)))').order('created_at',{ascending:false}).limit(300),
     db.from('route_earnings').select('id,assignment_id,driver_id,route_code,rate_snapshot_toman,final_amount_toman,tip_toman,approved,entered_at,entered_by').order('entered_at',{ascending:false}).limit(300),
     db.from('route_alerts').select('id,assignment_id,driver_id,alert_type,deviation_m,stopped_seconds,lat,lng,details,status,reviewer_note,created_at,drivers(full_name)').order('created_at',{ascending:false}).limit(200),
-    db.from('location_pings').select('id,driver_id,shift_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at').order('received_at',{ascending:false}).limit(2000),
+    (async () => {
+      const {data:{session}} = await db.auth.getSession();
+      if (!session?.access_token) return {data:[],error:{message:'نشست مدیر برای دریافت GPS در دسترس نیست.'}};
+      try {
+        const response = await fetch(cloudflareApiUrl + '/locations/history', {
+          headers: {Authorization:'Bearer ' + session.access_token}
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'دریافت تاریخچه GPS از Cloudflare ناموفق بود.');
+        state.gpsBridgeStatus = 'cloudflare';
+        return {data:Array.isArray(payload.locations) ? payload.locations : [],error:null};
+      } catch (error) {
+        state.gpsBridgeStatus = 'supabase-fallback';
+        const fallback = await db.from('location_pings')
+          .select('id,driver_id,shift_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at')
+          .order('received_at',{ascending:false}).limit(2000);
+        if (fallback.error) return fallback;
+        return {data:fallback.data || [],error:null};
+      }
+    })(),
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
@@ -111,7 +131,7 @@ function hasCoordinates(lat,lng) { return lat!==null&&lat!==undefined&&String(la
 function serverReceivedAt(p) { const value=p?.received_at;const timestamp=value?Date.parse(value):NaN;return Number.isFinite(timestamp)?timestamp:null; }
 function latestPings() { return state.locations.reduce((m,p)=>{const at=serverReceivedAt(p);if(at===null)return m;const previous=m[p.driver_id]?serverReceivedAt(m[p.driver_id]):-1;if(!m[p.driver_id]||at>previous)m[p.driver_id]=p;return m;},{}); }
 function gpsFreshness(p) { if(!p)return 'بدون داده GPS';const received=serverReceivedAt(p);if(received===null)return 'بدون زمان دریافت سرور';const age=Math.max(0,(Date.now()-received)/1000);return age<=90?'تازه':age<=300?'با تأخیر':'قدیمی'; }
-function fleetMapView() { return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
+function fleetMapView() { const source=state.gpsBridgeStatus==='cloudflare'?'دریافت موقعیت از Cloudflare D1':state.gpsBridgeStatus==='supabase-fallback'?'اتصال پشتیبان Supabase؛ Cloudflare در دسترس نبود':'در انتظار اتصال GPS'; return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">'+esc(source)+' · موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
 function initFleetMap() {
   const node=$('#fleet-map');if(!node||!window.L)return;
   const previousView=state.map?{center:state.map.getCenter(),zoom:state.map.getZoom()}:null;
