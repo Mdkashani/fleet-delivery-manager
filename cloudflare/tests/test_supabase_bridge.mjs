@@ -41,11 +41,16 @@ test('resolves only the authenticated driver and their active shift', async () =
   assert.match(calls[1], /status=eq\.active/);
 });
 
-test('rejects a shift belonging to another driver or branch', async () => {
+test('rejects a shift belonging to another driver, but allows an authorized cross-branch shift', async () => {
   const session = { token: 'valid-token', user: { id: 'auth-1' }, cfg: { base: env.SUPABASE_URL, key: env.SUPABASE_PUBLISHABLE_KEY } };
   const result = await resolveActiveCourierShift(session, 'driver-1', 'shift-foreign', async url => {
     if (url.includes('/drivers?')) return response([{ id: 'driver-1', user_id: 'auth-1', full_name: 'Courier', home_branch_id: 'branch-1' }]);
     return response([{ id: 'shift-foreign', driver_id: 'driver-2', branch_id: 'branch-2', status: 'active' }]);
   });
   assert.equal(result, null);
+  const crossBranch = await resolveActiveCourierShift(session, 'driver-1', 'shift-support', async url => {
+    if (url.includes('/drivers?')) return response([{ id: 'driver-1', user_id: 'auth-1', full_name: 'Courier', home_branch_id: 'branch-1' }]);
+    return response([{ id: 'shift-support', driver_id: 'driver-1', branch_id: 'branch-2', status: 'active' }]);
+  });
+  assert.equal(crossBranch.shift.branch_id, 'branch-2');
 });
