@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 const url=String.fromEnvironment('SUPABASE_URL');
 const key=String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+const cloudflareApiUrl=String.fromEnvironment('CLOUDFLARE_API_URL',defaultValue:'https://peyk-api-staging.mostafa-d-kashani.workers.dev');
 const storeLatValue=String.fromEnvironment('STORE_LAT',defaultValue:'0');
 final storeLat=double.tryParse(storeLatValue)??0;
 const storeLngValue=String.fromEnvironment('STORE_LNG',defaultValue:'0');
