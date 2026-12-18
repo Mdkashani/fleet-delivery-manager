@@ -35,6 +35,10 @@ class PeykAuth {
     try {
       final result = await api.request('/auth/me', token: token);
       currentUser = Map<String, dynamic>.from(result['user'] as Map);
+      if (currentUser?['role'] != 'courier') {
+        await signOut();
+        return;
+      }
       signedIn.value = true;
     } catch (_) {
       await signOut();
