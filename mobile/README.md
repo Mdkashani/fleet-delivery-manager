@@ -11,7 +11,7 @@ flutter analyze
 flutter build apk --release --dart-define=CLOUDFLARE_API_URL=https://YOUR-WORKER.workers.dev
 ```
 
-هیچ کلید Supabase یا service-role در APK وجود ندارد. نشست کاربر با توکن اختصاصی صادرشده توسط Worker نگهداری می‌شود.
+هیچ کلید مدیریتی پایگاه داده یا secret سرور در APK قرار نمی‌گیرد. نشست کاربر با توکن اختصاصی صادرشده توسط Worker نگهداری می‌شود.
 
 ## رفتارهای اصلی
 - ورود با شناسه/شماره موبایل و رمز عبور.
