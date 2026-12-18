@@ -42,6 +42,7 @@ const RELATIONS = {
   branch_support_requests: { orders: { table: "orders", local: "order_id", foreign: "id", many: false } },
   shifts: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
   route_earnings: { assignments: { table: "assignments", local: "assignment_id", foreign: "id", many: false } },
+  shopping_missions: { profiles: { table: "profiles", local: "courier_id", foreign: "id", many: false } },
   shopping_mission_events: { shopping_missions: { table: "shopping_missions", local: "mission_id", foreign: "id", many: false } }
 };
 
