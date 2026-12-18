@@ -64,7 +64,7 @@ export async function resolveActiveCourierShift(session, driverId, shiftId, fetc
     if (!shiftResponse.ok) return null;
     const shifts = await shiftResponse.json();
     const shift = Array.isArray(shifts) ? shifts[0] : null;
-    if (!shift?.id || shift.driver_id !== driver.id || shift.branch_id !== driver.home_branch_id || shift.status !== 'active') return null;
+    if (!shift?.id || shift.driver_id !== driver.id || !shift.branch_id || shift.status !== 'active') return null;
     return { driver, shift };
   } catch {
     return null;
