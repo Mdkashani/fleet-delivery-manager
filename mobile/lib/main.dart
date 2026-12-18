@@ -45,7 +45,7 @@ Future<void> subscribeMissionAlerts()async{
     try{
       final offers=await db.from('assignments').select('id,status').eq('driver_id',driver!['id']).eq('status','offered');
       for(final item in offers){final id=item['id'].toString();if(seenAssignments.add(id)){const android=AndroidNotificationDetails('mission_alerts','مأموریت جدید',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'مأموریت جدید','یک مأموریت برای شما ثبت شد',const NotificationDetails(android:android));}}
-      final invites=await db.from('branch_support_request_drivers').select('id,status').eq('driver_id',driver!['id']).eq('status','invited');
+      final invites=await db.from('branch_support_request_drivers').select('id,status').eq('driver_id',driver!['id']).eq('status','accepted');
       for(final item in invites){final id=item['id'].toString();if(seenInvites.add(id)){const android=AndroidNotificationDetails('support_invites','دعوت همکاری بین شعبه‌ای',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'دعوت همکاری از شعبه دیگر','یک شعبه برای همکاری از شما دعوت کرده است',const NotificationDetails(android:android));}}
     }catch(_){}
   }
