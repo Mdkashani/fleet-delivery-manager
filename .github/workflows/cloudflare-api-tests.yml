@@ -37,6 +37,12 @@ jobs:
           if (bootstrapStatus.status !== 200) throw new Error('bootstrap-status must be public and healthy');
           const bootstrapPayload = await bootstrapStatus.json();
           if (bootstrapPayload.available !== true) throw new Error('staging bootstrap should be available while users table is empty');
+          const dispatchRpcGate = await fetch(base + '/rpc', {
+            method:'POST',
+            headers:{'content-type':'application/json'},
+            body:JSON.stringify({name:'manager_dispatch_candidates',params:{p_order_id:'not-authenticated'}})
+          });
+          if (dispatchRpcGate.status !== 401) throw new Error('dispatch candidate RPC must reject unauthenticated requests');
           const missionRpcGate = await fetch(base + '/rpc', {
             method:'POST',
             headers:{'content-type':'application/json'},
