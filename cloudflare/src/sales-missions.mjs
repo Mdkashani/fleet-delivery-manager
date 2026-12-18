@@ -30,7 +30,7 @@ export function validateMissionDraft(input) {
 
 export function validateFare(value) {
   const fare = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(fare) || fare < 0) return { ok: false, error: 'کرایه باید عدد صحیح و غیرمنفی بر حسب تومان باشد.' };
+  if (!Number.isSafeInteger(fare) || fare <= 0) return { ok: false, error: 'کرایه باید عدد صحیح و بیشتر از صفر بر حسب تومان باشد.' };
   return { ok: true, fare };
 }
 
