@@ -7,6 +7,9 @@ ALTER TABLE branches ADD COLUMN code TEXT;
 ALTER TABLE branches ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 180 CHECK (radius_m BETWEEN 10 AND 5000);
 ALTER TABLE branches ADD COLUMN maps_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE branches ADD COLUMN dispatch_enabled INTEGER NOT NULL DEFAULT 0 CHECK (dispatch_enabled IN (0,1));
+UPDATE branches SET code=id WHERE code IS NULL;
+UPDATE branches SET dispatch_enabled=CASE WHEN id='main' THEN 1 ELSE 0 END;
+CREATE UNIQUE INDEX IF NOT EXISTS branches_code_unique ON branches(code) WHERE code IS NOT NULL;
 
 ALTER TABLE users ADD COLUMN phone TEXT;
 ALTER TABLE users ADD COLUMN access_scope TEXT NOT NULL DEFAULT 'branch' CHECK (access_scope IN ('branch','global'));
