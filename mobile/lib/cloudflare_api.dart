@@ -111,7 +111,7 @@ class PeykApi {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final error = payload['error'];
         final message = error is Map ? error['message'] : error;
-        throw Exception(message?.toString() ?? 'ارتباط با سرور ناموفق بود (\${response.statusCode}).');
+        throw Exception(message?.toString() ?? 'ارتباط با سرور ناموفق بود (${response.statusCode}).');
       }
       if (payload['error'] != null) {
         final error = payload['error'];
