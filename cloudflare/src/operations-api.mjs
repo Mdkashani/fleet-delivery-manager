@@ -244,3 +244,91 @@ export function buildMutationQuery({ table, action, values, filters = [], user }
   }
   throw new Error("نوع عملیات نوشتن پشتیبانی نمی‌شود.");
 }
+
+
+async function fetchRows(db, table, select, filters, user, order = [], limit = 100) {
+  const built = buildSelectQuery({ table, select, filters, order, limit, user });
+  const result = await db.prepare(built.sql).bind(...built.params).all();
+  return { rows: result.results || [], parsed: built.parsed };
+}
+
+async function hydrateRows(db, table, rows, parsed, user, depth = 0) {
+  if (!rows.length || !parsed.relations.length || depth > 4) return rows;
+  for (const relation of parsed.relations) {
+    const config = RELATIONS[table]?.[relation.name];
+    if (!config) throw new Error("رابطه درخواستی تعریف نشده است: " + table + "." + relation.name);
+    const childTable = config.table;
+    const childColumns = TABLE_COLUMNS[childTable];
+    if (!childColumns) throw new Error("جدول رابطه معتبر نیست.");
+    const requested = relation.select.fields.length ? relation.select.fields : ["*"];
+    for (const field of requested) if (field !== "*" && !childColumns.includes(field)) throw new Error("فیلد رابطه مجاز نیست: " + field);
+    const parentValues = [...new Set(rows.map(row => row[config.local]).filter(value => value != null))];
+    if (!parentValues.length) {
+      for (const row of rows) row[relation.name] = config.many ? [] : null;
+      continue;
+    }
+    const filters = [{ column: config.foreign, op: "in", value: parentValues }];
+    const childResult = await fetchRows(db, childTable, requested.join(","), filters, user, [], 1000);
+    const children = await hydrateRows(db, childTable, childResult.rows, relation.select, user, depth + 1);
+    const grouped = new Map();
+    for (const child of children) {
+      const key = child[config.foreign];
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(child);
+    }
+    for (const row of rows) {
+      const matches = grouped.get(row[config.local]) || [];
+      row[relation.name] = config.many ? matches : (matches[0] || null);
+    }
+  }
+  return rows;
+}
+
+function validateWriteScope(table, action, values, user) {
+  if (isGlobal(user)) return;
+  if (user.role !== "manager" || !user.branch_id) throw new Error("فقط مدیر مجاز به تغییر این داده است.");
+  const branch = user.branch_id;
+  const driverOwnedTables = ["vehicles","driver_route_rates","route_earnings","route_alerts"];
+  if (table === "drivers" && values.home_branch_id && values.home_branch_id !== branch) throw new Error("مدیر شعبه فقط می‌تواند پیک شعبه خود را مدیریت کند.");
+  if (table === "orders" && values.serving_branch_id && values.serving_branch_id !== branch) throw new Error("سفارش خارج از شعبه مجاز است.");
+  if (table === "branches" && values.id && values.id !== branch) throw new Error("مدیر شعبه فقط به تنظیمات شعبه خود دسترسی دارد.");
+  if (table === "branch_manager_members" && values.branch_id !== branch) throw new Error("تعیین مدیر برای شعبه دیگر مجاز نیست.");
+  if (driverOwnedTables.includes(table) && values.driver_id) {
+    throw new Error("برای تغییر این رکورد ابتدا باید مالکیت پیک در سمت سرور بررسی شود.");
+  }
+  if (action === "insert" && ["vehicles","driver_route_rates","route_earnings","route_alerts"].includes(table)) {
+    throw new Error("ثبت این رکورد برای مدیر شعبه از مسیر عمومی مجاز نیست.");
+  }
+}
+
+export async function handleDataApi(request, env, user, path) {
+  try {
+    const body = await request.json();
+    if (path === "/db/query") {
+      const table = String(body.table || "");
+      const selection = String(body.select || "*");
+      const filters = Array.isArray(body.filters) ? body.filters : [];
+      const order = Array.isArray(body.order) ? body.order : [];
+      const result = await fetchRows(env.DB, table, selection, filters, user, order, body.limit ?? 100);
+      const data = await hydrateRows(env.DB, table, result.rows, result.parsed, user);
+      if (body.single === true) {
+        if (data.length > 1 && body.maybe_single !== true) return Response.json({ data: null, error: { message: "بیش از یک رکورد بازگشت داده شد." } }, { status: 409 });
+        return Response.json({ data: data[0] || null, error: null });
+      }
+      return Response.json({ data, error: null });
+    }
+    if (path === "/db/mutate") {
+      const table = String(body.table || "");
+      const action = String(body.action || "");
+      validateWriteScope(table, action, body.values || {}, user);
+      const built = buildMutationQuery({ table, action, values: body.values, filters: body.filters || [], user });
+      const result = await env.DB.prepare(built.sql).bind(...built.params).all();
+      return Response.json({ data: result.results?.[0] || null, error: null });
+    }
+    return Response.json({ data: null, error: { message: "مسیر داده پیدا نشد." } }, { status: 404 });
+  } catch (error) {
+    const message = String(error?.message || "خطای داخلی سرویس.");
+    const status = /دسترسی|مجاز نیست|مجاز نمی|فقط مدیر/.test(message) ? 403 : 400;
+    return Response.json({ data: null, error: { message } }, { status });
+  }
+}
