@@ -39,7 +39,7 @@ export function canSubmitLocation(user) {
 
 export function canReadLocations(user, requestedBranchId = null) {
   if (!user || !user.id) return false;
-  if (user.role === 'admin') return true;
+  if (user.role === 'admin' || user.access_scope === 'global') return true;
   if (user.role !== 'manager' || !user.branch_id) return false;
   return requestedBranchId == null || requestedBranchId === user.branch_id;
 }
