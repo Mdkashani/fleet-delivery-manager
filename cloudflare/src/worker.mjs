@@ -85,7 +85,7 @@ export default {
         let body;
         try { body = await request.json(); } catch { return json({error:"بدنه درخواست نامعتبر است."},400); }
         const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-        const displayName = typeof body.display_name === "string" ? body.display_name.trim().replace(/\\s+/g," ") : "";
+        const displayName = typeof body.display_name === "string" ? body.display_name.trim().replace(/\s+/g," ") : "";
         const username = displayName;
         const password = "7710";
         if (!username || username.length < 3 || username.length > 100 || phone.length > 32 || displayName.length < 3 || displayName.length > 100) {
