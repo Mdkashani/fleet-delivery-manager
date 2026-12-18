@@ -5,39 +5,39 @@
 ## زیرساخت
 - **Cloudflare Workers:** API، احراز هویت، اعتبارسنجی، کنترل دسترسی و state machine.
 - **Cloudflare D1:** کاربران، نقش‌ها، شعب، پیک‌ها، وسایل، شیفت‌ها، مشتریان، سفارش‌ها، مأموریت‌ها، GPS، درآمد و تسویه.
-- **Cloudflare R2:** فایل‌ها، تصاویر و رسیدها در صورت فعال‌شدن نیاز ذخیره‌سازی.
+- **Cloudflare R2:** فایل‌ها، تصاویر و رسیدها در صورت نیاز.
 - **اپ Flutter و وب‌اپ:** فقط از API اختصاصی Worker استفاده می‌کنند.
 
 ## ساختار عملیاتی D1
-migration شماره `0005_full_operations_schema.sql` در staging اجرا شده است. جدول‌های اصلی:
+migrationهای `0005_full_operations_schema.sql`, `0006_shopping_mission_settlement.sql` و `0007_remove_unused_legacy_tables.sql` در staging اجرا شده‌اند. جدول‌های اصلی:
 - هویت: `users`, `sessions`, `profiles` (view)
 - سازمان: `branches`, `branch_manager_members`
 - پیک و شیفت: `drivers`, `vehicles`, `shifts`
 - سفارش: `customers`, `orders`
 - اعزام: `assignments`, `assignment_stops`, `branch_support_requests`, `branch_support_request_drivers`
-- GPS: `location_pings` (canonical history)
-- حسابداری: `driver_route_rates`, `route_earnings`, `daily_settlements`, `daily_settlement_items`, `ledger_entries`
+- GPS: `location_pings`
+- حسابداری: `driver_route_rates`, `route_earnings`, `daily_settlements`, `daily_settlement_items`, `daily_settlement_mission_items`, `daily_settlement_summary`, `ledger_entries`
 - پایش: `route_alerts`, `audit_events`
 - مأموریت فروشگاهی: `shopping_missions`, `shopping_mission_events`
 
 ## قواعد دسترسی
 - مدیر کل: role=admin یا access_scope=global.
-- مدیر شعبه: فقط شعبه اصلی، شعبه‌های عضو و داده پشتیبانی بین‌شعبه‌ای مجاز.
+- مدیر شعبه: شعبه اصلی، عضویت صریح و پیک‌های پشتیبان دعوت‌شده.
 - پیک: فقط داده‌های خودش و مأموریت‌های تخصیص‌یافته.
-- تغییر وضعیت مأموریت، شیفت و GPS از مسیر RPC/Worker انجام می‌شود؛ UI مستقیماً state machine را دور نمی‌زند.
+- تغییر وضعیت مأموریت، شیفت و GPS از مسیر RPC/Worker انجام می‌شود.
 
 ## شعب staging
 - شعبه اصلی: اعزام فعال.
 - تهران‌پارس: اعزام غیرفعال تا زمان تأیید ظرفیت و پیک فعال.
-- شعاع geofence از ستون `radius_m` خوانده می‌شود؛ مختصات شعبه باید قبل از check-in معتبر باشد.
+- مختصات و شعاع geofence در D1 ثبت شده‌اند.
 
 ## وضعیت داده
-- هنگام اجرای migration، جداول عملیاتی بررسی‌شده شامل users، shifts، GPS، سفارش‌ها، مأموریت‌ها و دفتر حساب خالی بودند.
-- هیچ سابقه عملیاتی از D1 حذف نشد.
-- رمزهای عبور قبلی سرویس خارجی قابل کپی مستقیم به هش PBKDF2 این Worker نیستند؛ حساب‌ها باید از مسیر فعال‌سازی یا بازنشانی رمز ایجاد شوند.
+- هنگام اجرای migration، جداول عملیاتی بررسی‌شده خالی بودند.
+- جدول‌های prototype خالی و آرشیو موقت GPS حذف شدند.
+- هیچ نام یا جدول مرتبط با backend قبلی در D1 باقی نمانده است.
+- رمزهای عبور قبلی قابل انتقال مستقیم نیستند؛ حساب‌ها باید با رمز جدید فعال شوند.
 
-## Migration
-- فایل D1: `cloudflare/migrations/0005_full_operations_schema.sql`
-- محیط اجراشده: `peyk-staging`
-- migration production اجرا نشده است.
-- پیش از production باید حساب مدیر اولیه، داده پایه، مجوزها، CORS و تست انتها‌به‌انتها تأیید شوند.
+## محیط
+- staging Worker: `peyk-api-staging`.
+- staging D1: `peyk-staging`.
+- production هنوز منتشر نشده است.
