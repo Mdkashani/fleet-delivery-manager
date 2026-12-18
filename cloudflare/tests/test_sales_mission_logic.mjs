@@ -21,6 +21,7 @@ test('rejects partial coordinates, invalid time and blank destination', () => {
 
 test('fare accepts only safe non-negative integer Toman', () => {
   assert.equal(validateFare(250000).ok, true);
+  assert.equal(validateFare(0).ok, false);
   assert.equal(validateFare(-1).ok, false);
   assert.equal(validateFare(12.5).ok, false);
   assert.equal(validateFare(Number.MAX_SAFE_INTEGER + 1).ok, false);
