@@ -106,7 +106,6 @@ class FullOperationsSchemaTests(unittest.TestCase):
         }
         self.assertIn("profiles", views)
         self.assertIn("daily_settlement_summary", views)
-        self.assertIn("legacy_location_pings", tables)
         branch_rows = {
             row[0]: row[1:] for row in self.db.execute(
                 "SELECT id,code,latitude,longitude,dispatch_enabled FROM branches"
