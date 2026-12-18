@@ -18,6 +18,29 @@ function mockDb(){
  return db;
 }
 
+test("global admin creates a branch manager with the fixed initial password",async()=>{
+ const DB=mockDb();
+ const result=await executeRpc({DB},{id:"admin-1",role:"admin",access_scope:"global"},"manager_create_branch_manager",{
+  full_name:"مسئول شعبه آزمایشی",branch_id:"branch-1"
+ });
+ assert.equal(result.username,"مسئول شعبه آزمایشی");
+ assert.equal(result.initial_password,"1077");
+ const batch=DB.calls.find(x=>x.kind==="batch");
+ assert.ok(batch);
+ assert.equal(batch.statements.length,2);
+ assert.match(batch.statements[0].sql,/role,access_scope,branch_id/);
+ assert.match(batch.statements[1].sql,/branch_manager_members/);
+ assert.notEqual(batch.statements[0].params[3],"1077");
+});
+
+test("branch manager cannot provision another branch manager account",async()=>{
+ const DB=mockDb();
+ await assert.rejects(()=>executeRpc({DB},{id:"manager-1",role:"manager",branch_id:"branch-1"},"manager_create_branch_manager",{
+  full_name:"مسئول شعبه آزمایشی",branch_id:"branch-1"
+ }),/فقط مدیر کل/);
+ assert.equal(DB.calls.some(x=>x.kind==="batch"),false);
+});
+
 test("manager creates a courier login with the normalized mobile as username and initial password",async()=>{
  const DB=mockDb();
  const result=await executeRpc({DB},{id:"manager-1",role:"manager",branch_id:"branch-1"},"manager_create_courier_account",{
