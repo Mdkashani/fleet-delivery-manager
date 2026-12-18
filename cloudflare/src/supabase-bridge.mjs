@@ -70,3 +70,21 @@ export async function resolveActiveCourierShift(session, driverId, shiftId, fetc
     return null;
   }
 }
+
+export async function resolveActiveShiftsForManager(session, branchId = null, fetchImpl = fetch) {
+  if (!isGlobalManager(session) || !session?.token || !session?.cfg) return [];
+  const url = new URL(session.cfg.base + '/rest/v1/shifts');
+  url.searchParams.set('select', 'id,driver_id,branch_id,status');
+  url.searchParams.set('status', 'eq.active');
+  url.searchParams.set('limit', '500');
+  if (branchId) url.searchParams.set('branch_id', 'eq.' + branchId);
+  try {
+    const response = await supabaseRequest(url.toString(), session.token, session.cfg, fetchImpl);
+    if (!response.ok) return null;
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return null;
+    return rows.filter(row => row?.id && row?.driver_id && row?.branch_id && row.status === 'active');
+  } catch {
+    return null;
+  }
+}
