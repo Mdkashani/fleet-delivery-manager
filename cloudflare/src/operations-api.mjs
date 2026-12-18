@@ -100,7 +100,7 @@ function isGlobal(user) {
 
 export function canAccessTable(user, table, action = "select") {
   if (!user || !TABLE_COLUMNS[table]) return false;
-  if (table === "users" || table === "sessions" || table === "login_attempts" || table === "legacy_location_pings") return false;
+  if (table === "users" || table === "sessions" || table === "login_attempts") return false;
   if (action === "select") {
     if (isGlobal(user)) return true;
     if (user.role === "manager") return true;
