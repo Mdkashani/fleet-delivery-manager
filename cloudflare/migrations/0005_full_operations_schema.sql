@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS route_alerts (
   stopped_seconds INTEGER,
   lat REAL,
   lng REAL,
-  details_json TEXT NOT NULL DEFAULT '{}',
+  details TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'open'
     CHECK (status IN ('open','reviewing','dismissed','confirmed','needs_driver_note')),
   reviewer_id TEXT REFERENCES users(id) ON DELETE SET NULL,
