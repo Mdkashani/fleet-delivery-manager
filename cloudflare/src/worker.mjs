@@ -1,4 +1,5 @@
 import { handleDataApi } from "./operations-api.mjs";
+import { handleRpc } from "./operations-rpc.mjs";
 import { validateLocationPing, canSubmitLocation, canReadLocations } from "./location-pings.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -10,6 +11,12 @@ const enc = new TextEncoder();
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
 });
+const withCors = response => {
+  const headers = new Headers(response.headers);
+  for (const [key,value] of Object.entries(cors)) headers.set(key,value);
+  headers.set("Cache-Control","no-store");
+  return new Response(response.body,{status:response.status,headers});
+};
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const fromB64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
@@ -97,11 +104,13 @@ export default {
       if ((path === "/db/query" || path === "/db/mutate") && request.method === "POST") {
         const user = await currentUser(request,env);
         if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
-        const response = await handleDataApi(request,env,user,path);
-        const headers = new Headers(response.headers);
-        for (const [key,value] of Object.entries(cors)) headers.set(key,value);
-        headers.set("Cache-Control","no-store");
-        return new Response(response.body,{status:response.status,headers});
+        return withCors(await handleDataApi(request,env,user,path));
+      }
+
+      if (path === "/rpc" && request.method === "POST") {
+        const user = await currentUser(request,env);
+        if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
+        return withCors(await handleRpc(request,env,user));
       }
 
       if (path === "/locations/ping" && request.method === "POST") {
