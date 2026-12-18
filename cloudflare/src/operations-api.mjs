@@ -17,13 +17,15 @@ const TABLE_COLUMNS = {
   branch_support_requests: ["id","source_branch_id","target_branch_id","order_id","requested_driver_count","cargo_description","vehicle_type","status","review_note","review_reason_code","created_by","created_at","reviewed_by","reviewed_at"],
   branch_support_request_drivers: ["id","request_id","driver_id","status","invited_at","responded_at","response_reason"],
   daily_settlements: ["id","settlement_date","driver_id","assignment_count","stop_count","package_count","fare_total_toman","tip_total_toman","total_toman","manager_id","settled_at"],
+  daily_settlement_summary: ["id","settlement_date","driver_id","assignment_count","stop_count","package_count","fare_total_toman","tip_total_toman","total_toman","manager_id","settled_at","shopping_mission_count","shopping_mission_total_toman"],
+  daily_settlement_mission_items: ["id","settlement_id","mission_id","fare_toman","created_at"],
   daily_settlement_items: ["id","settlement_id","assignment_id","customer_names","package_count","fare_toman","tip_toman","vehicle_type"],
   shopping_missions: ["id","mission_code","branch_id","courier_id","created_by","destination","description","destination_latitude","destination_longitude","scheduled_at","fare_toman","status","fare_requested_at","fare_set_by","fare_set_at","accepted_at","started_at","completed_at","cancelled_at","created_at","updated_at"],
   shopping_mission_events: ["id","mission_id","actor_user_id","event_type","event_key","event_data_json","created_at"],
   ledger_entries: ["id","courier_id","entry_type","amount_toman","balance_delta_toman","source_type","source_id","description","actor_user_id","created_at"]
 };
 
-const READ_ONLY_TABLES = new Set(["profiles","assignment_progress","audit_events","ledger_entries","shopping_mission_events"]);
+const READ_ONLY_TABLES = new Set(["profiles","assignment_progress","audit_events","ledger_entries","shopping_mission_events","daily_settlement_summary","daily_settlement_mission_items"]);
 const WRITE_TABLES = new Set(["drivers","branches","vehicles","customers","orders","driver_route_rates","route_earnings","route_alerts","branch_manager_members"]);
 const RELATIONS = {
   drivers: { branches: { table: "branches", local: "home_branch_id", foreign: "id", many: false } },
@@ -38,6 +40,11 @@ const RELATIONS = {
   assignment_stops: { orders: { table: "orders", local: "order_id", foreign: "id", many: false } },
   route_alerts: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
   daily_settlements: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
+  daily_settlement_summary: {
+    drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false },
+    daily_settlement_mission_items: { table: "daily_settlement_mission_items", local: "id", foreign: "settlement_id", many: true }
+  },
+  daily_settlement_mission_items: { shopping_missions: { table: "shopping_missions", local: "mission_id", foreign: "id", many: false } },
   branch_support_request_drivers: { branch_support_requests: { table: "branch_support_requests", local: "request_id", foreign: "id", many: false } },
   branch_support_requests: { orders: { table: "orders", local: "order_id", foreign: "id", many: false } },
   shifts: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
@@ -132,7 +139,9 @@ function scopeFor(table, user) {
       branch_manager_members: ["branch_id=?", [branch]],
       branch_support_requests: ["source_branch_id=? OR target_branch_id=?", [branch,branch]],
       branch_support_request_drivers: ["request_id IN (SELECT id FROM branch_support_requests WHERE source_branch_id=? OR target_branch_id=?)", [branch,branch]],
-      daily_settlements: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?)", [branch]],
+      daily_settlements: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_items dsi JOIN assignments a ON a.id=dsi.assignment_id WHERE a.dispatch_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_mission_items dsi JOIN shopping_missions m ON m.id=dsi.mission_id WHERE m.branch_id=?)", [branch,branch,branch]],
+    daily_settlement_summary: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_items dsi JOIN assignments a ON a.id=dsi.assignment_id WHERE a.dispatch_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_mission_items dsi JOIN shopping_missions m ON m.id=dsi.mission_id WHERE m.branch_id=?)", [branch,branch,branch]],
+    daily_settlement_mission_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?)) OR mission_id IN (SELECT id FROM shopping_missions WHERE branch_id=?)", [branch,branch]],
       daily_settlement_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?))", [branch]],
       shopping_missions: ["branch_id=?", [branch]],
       shopping_mission_events: ["mission_id IN (SELECT id FROM shopping_missions WHERE branch_id=?)", [branch]],
