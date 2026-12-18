@@ -257,4 +257,105 @@ Widget build(BuildContext c) {
 }
 
 Future<void> startTracking(String shift,String driver)async{final prefs=await SharedPreferences.getInstance();await prefs.setString('tracking_shift_id',shift);await prefs.setString('tracking_driver_id',driver);const ch=AndroidNotificationChannel('fleet_gps','ردیابی شیفت',description:'موقعیت‌یابی فقط در شیفت فعال',importance:Importance.low);await FlutterLocalNotificationsPlugin().resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ch);final svc=FlutterBackgroundService();await svc.configure(androidConfiguration:AndroidConfiguration(onStart:trackingEntry,autoStart:false,isForegroundMode:true,notificationChannelId:'fleet_gps',initialNotificationTitle:'شیفت فعال',initialNotificationContent:'ثبت موقعیت هنگام شیفت',foregroundServiceNotificationId:411),iosConfiguration:IosConfiguration());await svc.startService();svc.invoke('start',{'shift':shift,'driver':driver});}
-@pragma('vm:entry-point')void trackingEntry(ServiceInstance svc)async{DartPluginRegistrant.ensureInitialized();if(url.isEmpty||key.isEmpty)return;try{await Supabase.initialize(url:url,publishableKey:key);}catch(_){ }final prefs=await SharedPreferences.getInstance();String? shift=prefs.getString('tracking_shift_id'),driver=prefs.getString('tracking_driver_id');svc.on('start').listen((e)async{final data=e??<String,dynamic>{};if(data['shift']!=null){shift=data['shift'].toString();await prefs.setString('tracking_shift_id',shift!);}if(data['driver']!=null){driver=data['driver'].toString();await prefs.setString('tracking_driver_id',driver!);}});svc.on('stop').listen((e)async{await prefs.remove('tracking_shift_id');await prefs.remove('tracking_driver_id');svc.stopSelf();});var uploading=false;Timer.periodic(const Duration(seconds:25),(t)async{if(uploading||shift==null||driver==null)return;uploading=true;try{final p=await Geolocator.getCurrentPosition();final queue=prefs.getStringList('gps_queue')??[];queue.add(jsonEncode({'client_ping_id':'${DateTime.now().microsecondsSinceEpoch}-${p.latitude}-${p.longitude}','driver_id':driver,'shift_id':shift,'lat':p.latitude,'lng':p.longitude,'accuracy_m':p.accuracy,'recorded_at':DateTime.now().toUtc().toIso8601String()}));if(queue.length>1000)queue.removeRange(0,queue.length-1000);await prefs.setStringList('gps_queue',queue);final pending=prefs.getStringList('gps_queue')??[];final remaining=<String>[];for(final raw in pending){try{final ping=jsonDecode(raw) as Map<String,dynamic>;await Supabase.instance.client.rpc('driver_ingest_location_ping',params:{'p_client_ping_id':ping['client_ping_id'],'p_shift_id':ping['shift_id'],'p_lat':ping['lat'],'p_lng':ping['lng'],'p_accuracy_m':ping['accuracy_m'],'p_recorded_at':ping['recorded_at']});}catch(_){remaining.add(raw);}}await prefs.setStringList('gps_queue',remaining);}catch(_){ }finally{uploading=false;}});}
+@pragma('vm:entry-point')
+void trackingEntry(ServiceInstance svc) async {
+  DartPluginRegistrant.ensureInitialized();
+  if (url.isEmpty || key.isEmpty) return;
+  try {
+    await Supabase.initialize(url: url, publishableKey: key);
+  } catch (_) {}
+
+  final prefs = await SharedPreferences.getInstance();
+  String? shift = prefs.getString('tracking_shift_id');
+  String? driver = prefs.getString('tracking_driver_id');
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  Timer? trackingTimer;
+  var uploading = false;
+
+  svc.on('start').listen((event) async {
+    final data = event ?? <String, dynamic>{};
+    if (data['shift'] != null) {
+      shift = data['shift'].toString();
+      await prefs.setString('tracking_shift_id', shift!);
+    }
+    if (data['driver'] != null) {
+      driver = data['driver'].toString();
+      await prefs.setString('tracking_driver_id', driver!);
+    }
+  });
+
+  svc.on('stop').listen((_) async {
+    trackingTimer?.cancel();
+    await prefs.remove('tracking_shift_id');
+    await prefs.remove('tracking_driver_id');
+    client.close(force: true);
+    svc.stopSelf();
+  });
+
+  Future<void> captureAndUpload() async {
+    if (uploading || shift == null || driver == null) return;
+    uploading = true;
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      final queue = prefs.getStringList('gps_queue') ?? <String>[];
+      final pingId = '${DateTime.now().microsecondsSinceEpoch}-${position.latitude}-${position.longitude}';
+      if (!queue.any((raw) {
+        try {
+          return (jsonDecode(raw) as Map<String, dynamic>)['client_ping_id'] == pingId;
+        } catch (_) {
+          return false;
+        }
+      })) {
+        queue.add(jsonEncode({
+          'client_ping_id': pingId,
+          'driver_id': driver,
+          'shift_id': shift,
+          'lat': position.latitude,
+          'lng': position.longitude,
+          'accuracy_m': position.accuracy,
+          'speed_mps': position.speed.isFinite && position.speed >= 0 ? position.speed : null,
+          'heading_deg': position.heading.isFinite && position.heading >= 0 && position.heading <= 360 ? position.heading : null,
+          'recorded_at': position.timestamp.toUtc().toIso8601String(),
+        }));
+      }
+      if (queue.length > 1000) queue.removeRange(0, queue.length - 1000);
+      await prefs.setStringList('gps_queue', queue);
+
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token == null || token.isEmpty) return;
+
+      final pending = prefs.getStringList('gps_queue') ?? <String>[];
+      final remaining = <String>[];
+      for (final raw in pending) {
+        try {
+          final ping = jsonDecode(raw) as Map<String, dynamic>;
+          final request = await client.postUrl(Uri.parse('$cloudflareApiUrl/locations/ping')).timeout(const Duration(seconds: 10));
+          request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+          request.headers.contentType = ContentType.json;
+          request.add(utf8.encode(jsonEncode(ping)));
+          final response = await request.close().timeout(const Duration(seconds: 10));
+          final responseBody = await utf8.decoder.bind(response).join();
+          final payload = jsonDecode(responseBody);
+          if (response.statusCode != 200 || payload is! Map || payload['ok'] != true) {
+            remaining.add(raw);
+          }
+        } catch (_) {
+          remaining.add(raw);
+        }
+      }
+      await prefs.setStringList('gps_queue', remaining);
+    } catch (_) {
+      // Preserve the queued points; the next cycle retries them.
+    } finally {
+      uploading = false;
+    }
+  }
+
+  await captureAndUpload();
+  trackingTimer = Timer.periodic(const Duration(seconds: 25), (_) => captureAndUpload());
+}
