@@ -21,8 +21,8 @@ class App extends StatelessWidget { const App({super.key}); @override Widget bui
 class Gate extends StatelessWidget { const Gate({super.key}); @override Widget build(BuildContext c)=>ValueListenableBuilder<bool>(valueListenable:PeykAuth.signedIn,builder:(c,signedIn,_)=>signedIn?const Home():const Login()); }
 String normalizeIranianPhone(String raw) {
   var value=raw
-      .replaceAllMapped(RegExp(r'[۰-۹]'), (match) => String.fromCharCode(match[0].codeUnitAt(0)-1776))
-      .replaceAllMapped(RegExp(r'[٠-٩]'), (match) => String.fromCharCode(match[0].codeUnitAt(0)-1632))
+      .replaceAllMapped(RegExp(r'[۰-۹]'), (match) => String.fromCharCode(match[0]!.codeUnitAt(0)-1776))
+      .replaceAllMapped(RegExp(r'[٠-٩]'), (match) => String.fromCharCode(match[0]!.codeUnitAt(0)-1632))
       .replaceAll(RegExp(r'[\s\-()]'), '');
   if(value.startsWith('0098')) value='+98'+value.substring(4);
   else if(value.startsWith('098')) value='+98'+value.substring(3);
