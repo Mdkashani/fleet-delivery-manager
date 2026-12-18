@@ -290,23 +290,24 @@ async function hydrateRows(db, table, rows, parsed, user, depth = 0) {
   return rows;
 }
 
-function validateWriteScope(table, action, values, user) {
+async function validateWriteScope(db, table, action, values, user) {
   if (isGlobal(user)) return;
   if (user.role !== "manager" || !user.branch_id) throw new Error("فقط مدیر مجاز به تغییر این داده است.");
   const branch = user.branch_id;
-  const driverOwnedTables = ["vehicles","driver_route_rates","route_earnings","route_alerts"];
   if (table === "drivers" && values.home_branch_id && values.home_branch_id !== branch) throw new Error("مدیر شعبه فقط می‌تواند پیک شعبه خود را مدیریت کند.");
   if (table === "orders" && values.serving_branch_id && values.serving_branch_id !== branch) throw new Error("سفارش خارج از شعبه مجاز است.");
   if (table === "branches" && values.id && values.id !== branch) throw new Error("مدیر شعبه فقط به تنظیمات شعبه خود دسترسی دارد.");
   if (table === "branch_manager_members" && values.branch_id !== branch) throw new Error("تعیین مدیر برای شعبه دیگر مجاز نیست.");
-  if (driverOwnedTables.includes(table) && values.driver_id) {
-    throw new Error("برای تغییر این رکورد ابتدا باید مالکیت پیک در سمت سرور بررسی شود.");
+  if (values.driver_id) {
+    const driver = await db.prepare("SELECT home_branch_id FROM drivers WHERE id=?").bind(values.driver_id).first();
+    const support = await db.prepare("SELECT 1 AS ok FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE i.driver_id=? AND i.status IN ('accepted','assigned') AND (r.source_branch_id=? OR r.target_branch_id=?) LIMIT 1").bind(values.driver_id,branch,branch).first();
+    if ((!driver || driver.home_branch_id !== branch) && !support) throw new Error("پیک خارج از محدوده دسترسی این مدیر است.");
   }
-  if (action === "insert" && ["vehicles","driver_route_rates","route_earnings","route_alerts"].includes(table)) {
-    throw new Error("ثبت این رکورد برای مدیر شعبه از مسیر عمومی مجاز نیست.");
+  if (table === "route_earnings" && values.assignment_id) {
+    const assignment = await db.prepare("SELECT dispatch_branch_id FROM assignments WHERE id=?").bind(values.assignment_id).first();
+    if (!assignment || assignment.dispatch_branch_id !== branch) throw new Error("تسویه مأموریت خارج از شعبه مجاز است.");
   }
 }
-
 export async function handleDataApi(request, env, user, path) {
   try {
     const body = await request.json();
@@ -326,7 +327,7 @@ export async function handleDataApi(request, env, user, path) {
     if (path === "/db/mutate") {
       const table = String(body.table || "");
       const action = String(body.action || "");
-      validateWriteScope(table, action, body.values || {}, user);
+      await validateWriteScope(env.DB, table, action, body.values || {}, user);
       const built = buildMutationQuery({ table, action, values: body.values, filters: body.filters || [], user });
       const result = await env.DB.prepare(built.sql).bind(...built.params).all();
       return Response.json({ data: result.results?.[0] || null, error: null });
