@@ -251,6 +251,43 @@ function alertsView() {
 }
 
 function localDateString(value=new Date()){const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));const x=Object.fromEntries(p.map(v=>[v.type,v.value]));return x.year+'-'+x.month+'-'+x.day;}
+function shoppingMissionsView(){
+ const rows=state.shoppingMissions.filter(m=>!state.activeBranchId||m.branch_id===state.activeBranchId).map(m=>{
+  const courier=m.profiles?.full_name||m.courier_id;
+  const statusLabels={awaiting_fare:'در انتظار استعلام کرایه',fare_requested:'درخواست کرایه',offered:'کرایه اعلام شد',accepted:'پذیرفته شد',declined:'رد شده',in_progress:'در حال انجام',completed:'تکمیل شده',cancelled:'لغو شده'};
+  const actions=(m.status==='fare_requested'?button('ثبت کرایه','set-shopping-fare:'+m.id,'primary'):'')+(!['completed','declined','cancelled'].includes(m.status)?button('لغو مأموریت','cancel-shopping-mission:'+m.id,'danger'):'');
+  return `<tr><td>${esc(m.mission_code||m.id)}</td><td>${esc(courier)}</td><td>${esc(m.destination)}</td><td>${esc(statusLabels[m.status]||m.status)}</td><td>${m.fare_toman?money(m.fare_toman):'—'}</td><td>${fmtDate(m.scheduled_at)}</td><td>${actions}</td></tr>`;
+ }).join('');
+ return `<div class="toolbar"><div><h2>سفرهای فروشگاهی</h2><p class="muted">مأموریت مستقل از سفارش‌های عادی؛ کرایه پس از استعلام از پیک ثبت می‌شود.</p></div><button class="primary" data-action="new-shopping-mission">ثبت سفر فروشگاهی</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>کد</th><th>پیک</th><th>مقصد</th><th>وضعیت</th><th>کرایه</th><th>زمان</th><th>عملیات</th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">مأموریت فروشگاهی ثبت نشده است.</td></tr>'}</tbody></table></div></section>`;
+}
+function newShoppingMission(){
+ const couriers=state.drivers.filter(d=>d.home_branch_id===state.activeBranchId&&d.is_active&&d.user_id);
+ const options=couriers.map(d=>`<option value="${esc(d.user_id)}">${esc(d.full_name)} — ${esc(d.phone||'')}</option>`).join('');
+ const scheduled=new Date(Date.now()+3600000).toISOString().slice(0,16);
+ modal('ثبت سفر فروشگاهی',`<form id="shopping-mission-form" class="form-grid"><label>پیک<select name="courier_id" required>${options}</select></label><label>مقصد<input name="destination" required maxlength="250"></label><label class="wide">شرح مأموریت<textarea name="description" required maxlength="1500"></textarea></label><label>تاریخ و ساعت<input name="scheduled_at" type="datetime-local" value="${scheduled}" required></label><label>عرض جغرافیایی مقصد<input name="lat" type="number" step="any"></label><label>طول جغرافیایی مقصد<input name="lng" type="number" step="any"></label><div class="wide"><button class="primary" type="submit" ${couriers.length?'':'disabled'}>ثبت و ارسال مأموریت</button><small class="muted">${couriers.length?'کرایه پس از استعلام از پیک توسط مدیر ثبت می‌شود.':'در این شعبه حساب پیک فعالی برای انتخاب وجود ندارد.'}</small></div></form>`);
+ $('#shopping-mission-form').onsubmit=saveShoppingMission;
+}
+async function saveShoppingMission(event){
+ event.preventDefault();const f=new FormData(event.target);
+ const scheduled=new Date(f.get('scheduled_at'));
+ if(Number.isNaN(scheduled.getTime()))return notice('زمان مأموریت معتبر نیست.','error');
+ const lat=f.get('lat')?Number(f.get('lat')):null,lng=f.get('lng')?Number(f.get('lng')):null;
+ if((lat===null)!==(lng===null))return notice('برای مختصات مقصد، عرض و طول را هر دو وارد کنید.','error');
+ const result=await db.rpc('manager_create_shopping_mission',{p_courier_id:f.get('courier_id'),p_branch_id:state.activeBranchId,p_destination:f.get('destination'),p_description:f.get('description'),p_scheduled_at:scheduled.toISOString(),p_destination_latitude:lat,p_destination_longitude:lng});
+ if(result.error)return notice(result.error.message,'error');
+ $('#modal').remove();notice('مأموریت فروشگاهی ثبت شد.');await load();
+}
+async function setShoppingMissionFare(missionId){
+ const raw=prompt('کرایه توافق‌شده را به تومان وارد کنید:');if(raw===null)return;
+ const fare=Number(raw.replace(/[,،\s]/g,''));if(!Number.isSafeInteger(fare)||fare<=0)return notice('کرایه باید عدد صحیح و بیشتر از صفر باشد.','error');
+ const result=await db.rpc('manager_set_shopping_mission_fare',{p_mission_id:missionId,p_fare_toman:fare});
+ if(result.error)return notice(result.error.message,'error');notice('کرایه مأموریت ثبت شد.');await load();
+}
+async function cancelShoppingMission(missionId){
+ if(!confirm('این مأموریت فروشگاهی لغو شود؟'))return;
+ const result=await db.rpc('manager_cancel_shopping_mission',{p_mission_id:missionId});
+ if(result.error)return notice(result.error.message,'error');notice('مأموریت لغو شد.');await load();
+}
 function earningsView() {
   const today=localDateString(), completed=state.jobs.filter(a=>a.status==='completed'&&localDateString(a.completed_at||a.created_at)===today);
   const byId=new Map(state.earnings.map(e=>[e.assignment_id,e])),groups=new Map();
