@@ -48,3 +48,12 @@
 - محدودیت‌های مجوز GPS و battery optimization وابسته به نسخه Android و سازنده گوشی‌اند؛ Build موفق به معنی تضمین اجرای دائمی در همه گوشی‌ها نیست.
 - قبل از production باید CORS از wildcard به دامنه واقعی وب محدود شود.
 - Supabase و داده‌های فعلی تا پایان مهاجرت کامل حذف یا خاموش نمی‌شوند.
+
+## شواهد آخرین اجرای توسعه
+
+- D1 staging: migration شماره 0004 اجرا شد؛ جدول `supabase_location_pings` و ۳ ایندکس آن در D1 بررسی شدند. تعداد جدول‌های D1 آزمایشی به ۱۳ رسید.
+- Worker staging: نسخه `8141c224-52f0-44d6-a271-b06dd069f28a` با ماژول‌های GPS و Supabase bridge و bindingهای `DB`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` با ۱۰۰٪ ترافیک آزمایشی منتشر شد.
+- GitHub Actions: تست syntax، تست منطق GPS و سفر فروشگاهی، تست schema و smoke test زنده Worker (health، رد درخواست‌های بدون احراز هویت و CORS preflight) موفق شدند: run `50323544375`.
+- Web production build موفق شد: run `50323026031`.
+- Android: Format و Analyze موفق شدند؛ Build/انتشار APK روی اجرای نهایی هنوز منتظر نتیجه runner است.
+- هیچ GPS واقعی از گوشی به D1 ثبت نشده است؛ تعداد کاربران و شیفت‌های D1 هنوز صفر بود و bridge برای حفظ ورود موجود از Supabase طراحی شد. تست فیزیکی گوشی و مشاهده موقعیت در مرورگر همچنان معیار نهایی پذیرش است.
