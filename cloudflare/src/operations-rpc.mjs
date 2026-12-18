@@ -13,6 +13,43 @@ async function canManageBranch(db,u,b){
  return !!(await one(db,"SELECT 1 AS ok FROM branch_manager_members WHERE user_id=? AND branch_id=? AND is_active=1 LIMIT 1",u.id,b));
 }
 async function requireManager(u){if(!isManager(u))fail("فقط مدیر مجاز به اجرای این عملیات است.");}
+
+function normalizeIranMobile(value){
+ const digits=String(value||"").replace(/\\D/g,"");
+ const local=digits.startsWith("98")?"0"+digits.slice(2):digits.startsWith("0")?digits:"0"+digits;
+ if(!/^09\\d{9}$/.test(local))fail("شماره موبایل باید به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد شود.");
+ return local;
+}
+async function hashInitialPassword(password){
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},key,256);
+ return {password_hash:btoa(String.fromCharCode(...new Uint8Array(bits))),password_salt:btoa(String.fromCharCode(...salt)),password_iterations:210000};
+}
+async function createCourierAccount(db,u,p){
+ await requireManager(u);
+ const fullName=String(p.full_name||"").trim();
+ const phone=normalizeIranMobile(p.phone);
+ const branchId=String(p.branch_id||"").trim();
+ const employeeCode=String(p.employee_code||"").trim()||null;
+ if(fullName.length<3||fullName.length>100)fail("نام و نام خانوادگی پیک را کامل وارد کنید.");
+ if(!branchId)fail("شعبه اصلی پیک را انتخاب کنید.");
+ if(!await canManageBranch(db,u,branchId))fail("اجازه ساخت حساب پیک در این شعبه را ندارید.");
+ const branch=await one(db,"SELECT id FROM branches WHERE id=? AND is_active=1 LIMIT 1",branchId);
+ if(!branch)fail("شعبه انتخاب‌شده فعال نیست.");
+ const duplicate=await one(db,"SELECT id FROM users WHERE phone=? OR lower(username)=lower(?) LIMIT 1",phone,phone);
+ if(duplicate)fail("برای این شماره موبایل قبلاً حساب ساخته شده است.");
+ const driverDuplicate=await one(db,"SELECT id FROM drivers WHERE phone=? LIMIT 1",phone);
+ if(driverDuplicate)fail("برای این شماره موبایل پرونده پیک وجود دارد.");
+ const userId=id(),driverId=id(),timestamp=nowIso();
+ const hashed=await hashInitialPassword(phone);
+ await batch(db,[
+  ["INSERT INTO users (id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'courier','branch',?,1,?,?)",userId,phone,fullName,phone,hashed.password_hash,hashed.password_salt,hashed.password_iterations,branchId,timestamp,timestamp],
+  ["INSERT INTO drivers (id,user_id,full_name,phone,employee_code,home_branch_id,is_active,operational_status,created_at) VALUES (?,?,?,?,?,?,1,'offline',?)",driverId,userId,fullName,phone,employeeCode,branchId,timestamp]
+ ]);
+ await audit(db,u,driverId,null,"courier_account_created",{username:phone,branch_id:branchId});
+ return {driver_id:driverId,user_id:userId,username:phone,initial_password:phone,branch_id:branchId,display_name:fullName,credential_delivery:"show_once"};
+}
 async function requireCourier(u){if(!u||u.role!=="courier"||!u.driver_id)fail("این عملیات فقط برای حساب فعال پیک مجاز است.");}
 async function driverRow(db,u){await requireCourier(u);const d=await one(db,"SELECT * FROM drivers WHERE id=? AND user_id=? AND is_active=1 LIMIT 1",u.driver_id,u.id);if(!d)fail("پرونده فعال پیک پیدا نشد.");return d;}
 async function audit(db,u,d,a,t,data={},lat=null,lng=null){return run(db,"INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,lat,lng,occurred_at) VALUES (?,?,?,?,?,?,?,?,?)",id(),u?.id||null,d||null,a||null,t,JSON.stringify(data),lat,lng,nowIso());}
@@ -269,7 +306,7 @@ export async function executeRpc(env,user,name,p={}){
  case "driver_finish_assignment":return finishAssignment(db,user,p);
  case "driver_request_vehicle_change":return requestVehicleChange(db,user,p);
  case "manager_resolve_order_branch":return resolveOrderBranch(db,user,p);
- case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
+ case "manager_create_courier_account":return createCourierAccount(db,user,p);\n case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
  case "manager_create_manual_assignment":return createManualAssignment(db,user,p);
  case "manager_cancel_offered_assignment":return cancelOfferedAssignment(db,user,p);
  case "manager_resolve_vehicle_change":return resolveVehicleChange(db,user,p);
