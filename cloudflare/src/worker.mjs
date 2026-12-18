@@ -68,6 +68,10 @@ export default {
         const row = await env.DB.prepare("SELECT 1 AS ok").first();
         return json({ok:row?.ok === 1, service:"peyk-api-staging", database:"connected", timestamp:new Date().toISOString()}, row?.ok === 1 ? 200 : 503);
       }
+      if (path === "/auth/bootstrap-status" && request.method === "GET") {
+        const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
+        return json({available:Number(existing?.count||0)===0 && !!env.BOOTSTRAP_SECRET});
+      }
       if (path === "/auth/bootstrap" && request.method === "POST") {
         const supplied = request.headers.get("X-Bootstrap-Secret") || "";
         if (!env.BOOTSTRAP_SECRET || !supplied) return json({error:"راه‌اندازی اولیه در دسترس نیست."},503);
