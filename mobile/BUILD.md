@@ -1,8 +1,12 @@
-# Build APK
-Run from this directory with Flutter 3.24+:
+# ساخت APK
+
+از این پوشه اجرا کنید:
 
 ```bash
 flutter pub get
-flutter build apk --release --dart-define=SUPABASE_URL=https://mopgnxfdmjiyxfelfsiq.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY --dart-define=STORE_LAT=YOUR_STORE_LAT --dart-define=STORE_LNG=YOUR_STORE_LNG
+dart format lib/main.dart lib/cloudflare_api.dart
+flutter analyze
+flutter build apk --release --dart-define=CLOUDFLARE_API_URL=https://YOUR-WORKER.workers.dev
 ```
-The publishable key is intended for client use and must be protected by RLS. Never put a service-role key in the APK. Physical Android testing and security hardening are mandatory before operational use.
+
+نشانی Worker باید متعلق به محیط staging یا production موردنظر باشد. کلید یا رمز محرمانه در APK قرار نمی‌گیرد. تست فیزیکی Android برای تأیید GPS پس‌زمینه الزامی است.
