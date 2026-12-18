@@ -33,7 +33,7 @@
 ## شواهد staging
 - D1: migration `0005_full_operations_schema.sql` اجرا و ساختار عملیاتی بررسی شد.
 - Worker: `peyk-api-staging` با D1 binding واحد و بدون متغیرهای احراز هویت خارجی منتشر شد.
-- Deployment ID: `42c03495e2a949f1a3000af193196807`.
+- Deployment ID: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`.
 - Smoke test اجرا 50348703493: سلامت Worker، رد درخواست‌های بدون احراز هویت برای GPS، داده و RPC، و CORS preflight موفق.
 - جداول عملیاتی بررسی‌شده در زمان مهاجرت خالی بودند؛ جدول آرشیو GPS نیز داده‌ای نداشت.
 
