@@ -98,7 +98,7 @@ async function load() {
     db.from('driver_route_rates').select('id,driver_id,route_code,amount_toman,valid_from,valid_until,created_at').order('valid_from',{ascending:false}),
     db.from('shifts').select('id,driver_id,vehicle_id,branch_id,started_at,status').eq('status','active'),
     db.from('shifts').select('id,driver_id,branch_id,started_at,ended_at,status,checkin_lat,checkin_lng,checkout_lat,checkout_lng,drivers(full_name)').order('started_at',{ascending:false}).limit(3000),
-    db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
+    db.from('daily_settlement_summary').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,shopping_mission_count,shopping_mission_total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
     db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,review_reason_code,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
     db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200),
     db.from('shopping_missions').select('id,mission_code,branch_id,courier_id,destination,description,scheduled_at,fare_toman,status,created_at,profiles(full_name,phone)').order('created_at',{ascending:false}).limit(300)
