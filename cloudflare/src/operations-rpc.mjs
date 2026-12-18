@@ -121,6 +121,7 @@ async function createManualAssignment(db,u,p){
  const orders=Array.isArray(p.p_order_ids)?[...new Set(p.p_order_ids.map(String))]:[];
  if(!branch||!driver||!vehicle||!orders.length||orders.length>30)fail("شعبه، پیک، وسیله و سفارش‌ها باید مشخص شوند.");
  if(!await canManageBranch(db,u,branch))fail("دسترسی تخصیص در این شعبه را ندارید.");
+ const branch=await one(db,"SELECT id,dispatch_enabled FROM branches WHERE id=?",branchId);if(!branch||branch.dispatch_enabled!==1)fail("اعزام در این شعبه غیرفعال است.");
  const d=await one(db,"SELECT id,home_branch_id,is_active,operational_status FROM drivers WHERE id=?",driver);
  if(!d||d.is_active!==1||!["present","available"].includes(d.operational_status))fail("پیک باید فعال، حاضر و آزاد باشد.");
  const shift=await one(db,"SELECT id FROM shifts WHERE driver_id=? AND status='active' ORDER BY started_at DESC LIMIT 1",driver);
@@ -179,7 +180,7 @@ async function requestBranchSupport(db,u,p){
  if(!Number.isInteger(count)||count<1||count>20)fail("تعداد پیک درخواستی معتبر نیست.");if(!["motorcycle","pickup","van","other"].includes(vehicle))fail("نوع وسیله نقلیه معتبر نیست.");
  const o=await one(db,"SELECT id,serving_branch_id FROM orders WHERE id=?",oid);if(!o)fail("سفارش پیدا نشد.");
  const source=o.serving_branch_id||await resolveOrderBranch(db,u,{p_order_id:oid});if(!await canManageBranch(db,u,source))fail("فقط مدیر شعبه مسئول سفارش می‌تواند درخواست پشتیبانی بدهد.");
- if(source===target)fail("شعبه مقصد پشتیبانی باید با شعبه مسئول متفاوت باشد.");if(!await one(db,"SELECT id FROM branches WHERE id=? AND is_active=1",target))fail("شعبه مقصد فعال پیدا نشد.");
+ if(source===target)fail("شعبه مقصد پشتیبانی باید با شعبه مسئول متفاوت باشد.");if(!await one(db,"SELECT id FROM branches WHERE id=? AND is_active=1 AND dispatch_enabled=1",target))fail("شعبه مقصد فعال با قابلیت اعزام پیدا نشد.");
  const rid=id();await run(db,"INSERT INTO branch_support_requests (id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,'pending',?,?)",rid,source,target,oid,count,cargo,vehicle,u.id,nowIso());return rid;
 }
 async function reviewBranchSupport(db,u,p){
