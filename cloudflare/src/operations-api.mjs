@@ -11,7 +11,7 @@ const TABLE_COLUMNS = {
   location_pings: ["id","client_ping_id","courier_id","driver_id","shift_id","assignment_id","branch_id","lat","lng","accuracy_m","speed_mps","heading_deg","recorded_at","received_at","created_at"],
   driver_route_rates: ["id","driver_id","route_code","amount_toman","valid_from","valid_until","created_by","created_at"],
   route_earnings: ["id","assignment_id","driver_id","route_code","rate_snapshot_toman","final_amount_toman","tip_toman","approved","adjustment_reason","entered_by","entered_at"],
-  route_alerts: ["id","assignment_id","driver_id","alert_type","deviation_m","stopped_seconds","lat","lng","details_json","status","reviewer_id","reviewer_note","created_at","reviewed_at"],
+  route_alerts: ["id","assignment_id","driver_id","alert_type","deviation_m","stopped_seconds","lat","lng","details","status","reviewer_id","reviewer_note","created_at","reviewed_at"],
   audit_events: ["id","actor_id","driver_id","assignment_id","event_type","event_data_json","lat","lng","occurred_at"],
   branch_manager_members: ["branch_id","user_id","is_active","assigned_at","assigned_by"],
   branch_support_requests: ["id","source_branch_id","target_branch_id","order_id","requested_driver_count","cargo_description","vehicle_type","status","review_note","review_reason_code","created_by","created_at","reviewed_by","reviewed_at"],
