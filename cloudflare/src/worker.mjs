@@ -4,7 +4,7 @@ import { validateLocationPing, canSubmitLocation, canReadLocations } from "./loc
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Bootstrap-Secret",
   "Access-Control-Max-Age": "86400"
 };
 const enc = new TextEncoder();
@@ -25,6 +25,14 @@ const randomToken = () => {
   return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
 async function sha256(value) { return hex(await crypto.subtle.digest("SHA-256", enc.encode(value))); }
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256"
+  }, key, 256);
+  return { password_hash: b64(bits), password_salt: b64(salt), password_iterations: 210000 };
+}
 async function verifyPassword(password, user) {
   try {
     const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -60,6 +68,34 @@ export default {
         const row = await env.DB.prepare("SELECT 1 AS ok").first();
         return json({ok:row?.ok === 1, service:"peyk-api-staging", database:"connected", timestamp:new Date().toISOString()}, row?.ok === 1 ? 200 : 503);
       }
+      if (path === "/auth/bootstrap" && request.method === "POST") {
+        const supplied = request.headers.get("X-Bootstrap-Secret") || "";
+        if (!env.BOOTSTRAP_SECRET || !supplied) return json({error:"راه‌اندازی اولیه در دسترس نیست."},503);
+        const expectedHash = await sha256(env.BOOTSTRAP_SECRET);
+        const suppliedHash = await sha256(supplied);
+        let mismatch = 0;
+        for (let i=0;i<expectedHash.length;i++) mismatch |= expectedHash.charCodeAt(i) ^ suppliedHash.charCodeAt(i);
+        if (mismatch !== 0) return json({error:"مجوز راه‌اندازی معتبر نیست."},403);
+        const existing = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
+        if (Number(existing?.count || 0) > 0) return json({error:"مدیر اولیه قبلاً ایجاد شده است؛ bootstrap برای همیشه بسته است."},409);
+        let body;
+        try { body = await request.json(); } catch { return json({error:"بدنه درخواست نامعتبر است."},400); }
+        const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+        const username = (typeof body.username === "string" ? body.username.trim() : "") || phone;
+        const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!username || username.length > 64 || phone.length > 32 || displayName.length < 2 || displayName.length > 80 || password.length < 12 || password.length > 128) {
+          return json({error:"شناسه، نام و رمز مدیر معتبر نیستند؛ رمز باید حداقل ۱۲ نویسه باشد."},400);
+        }
+        const hashed = await hashPassword(password);
+        const userId = crypto.randomUUID(), timestamp = new Date().toISOString();
+        const inserted = await env.DB.prepare(
+          "INSERT INTO users (id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active,created_at,updated_at) SELECT ?,?,?,?,?,?,?, 'admin','global',NULL,1,?,? WHERE NOT EXISTS (SELECT 1 FROM users) RETURNING id"
+        ).bind(userId,username,displayName,phone || null,hashed.password_hash,hashed.password_salt,hashed.password_iterations,timestamp,timestamp).all();
+        if (!inserted.results?.length) return json({error:"مدیر اولیه هم‌زمان توسط درخواست دیگری ایجاد شد."},409);
+        return json({ok:true,user_id:userId,username,phone:phone || null,role:"admin",access_scope:"global"},201);
+      }
+
       if (path === "/auth/login" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return json({error:"درخواست نامعتبر است."},400); }
