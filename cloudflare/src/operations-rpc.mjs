@@ -226,13 +226,7 @@ async function cancelSupportInvitation(db,u,p){
  await run(db,"INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,occurred_at) VALUES (?,?,?,?,?,?,?)",id(),u.id,i.driver_id,assignment?.id||null,"manager_cancelled_support_invitation",JSON.stringify({invitation_id:iid,request_id:i.request_id,reason}),nowIso());
  return null;
 }
-async function respondBranchSupport(db,u,p){
- const d=await driverRow(db,u),iid=String(p.p_invitation_id||""),accept=p.p_accept===true,reason=String(p.p_reason||"").trim();
- const i=await one(db,"SELECT id,status FROM branch_support_request_drivers WHERE id=? AND driver_id=?",iid,d.id);if(!i||i.status!=="invited")fail("دعوت همکاری فعال پیدا نشد.");
- if(!accept&&!reason)fail("برای رد دعوت ثبت علت الزامی است.");
- const r=await run(db,"UPDATE branch_support_request_drivers SET status=?,responded_at=?,response_reason=? WHERE id=? AND driver_id=? AND status='invited'",accept?"accepted":"rejected",nowIso(),reason||null,iid,d.id);
- if(r.meta?.changes!==1)fail("پاسخ دعوت ثبت نشد.");return null;
-}
+
 async function closeoutDay(db,u,p){
  await requireManager(u);
  const date=String(p.p_date||new Date(Date.now()+210*60000).toISOString().slice(0,10));
