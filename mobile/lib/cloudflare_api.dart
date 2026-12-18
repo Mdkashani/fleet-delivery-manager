@@ -34,7 +34,7 @@ class PeykAuth {
     currentSession = PeykSession(token);
     try {
       final result = await api.request('/auth/me', token: token);
-      currentUser = loginUser;
+      currentUser = Map<String, dynamic>.from(result['user'] as Map);
       signedIn.value = true;
     } catch (_) {
       await signOut();
