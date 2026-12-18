@@ -50,6 +50,9 @@ class FullOperationsSchemaTests(unittest.TestCase):
               received_at TEXT, created_at TEXT
             );
         """)
+        self.db.executescript(
+            (ROOT / "migrations" / "0002_sales_missions.sql").read_text()
+        )
         self.db.execute(
             "INSERT INTO branches(id,name,is_active) VALUES('b1','Test branch',1)"
         )
