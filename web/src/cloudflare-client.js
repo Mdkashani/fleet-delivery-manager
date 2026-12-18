@@ -109,10 +109,10 @@ export function createCloudflareClient(baseUrl) {
       async getBootstrapStatus() {
         return requestJson(client.baseUrl, "/auth/bootstrap-status");
       },
-      async bootstrapManager({ secret, username, phone, display_name, password } = {}) {
+      async bootstrapManager({ secret, phone, display_name } = {}) {
         return requestJson(client.baseUrl, "/auth/bootstrap", {
           method: "POST",
-          body: { username, phone, display_name, password },
+          body: { phone, display_name },
           extraHeaders: { "X-Bootstrap-Secret": secret || "" }
         });
       },
