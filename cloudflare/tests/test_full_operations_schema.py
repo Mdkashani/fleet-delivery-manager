@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "migrations" / "0005_full_operations_schema.sql"
 SETTLEMENT_MIGRATION = ROOT / "migrations" / "0006_shopping_mission_settlement.sql"
+CLEANUP_MIGRATION = ROOT / "migrations" / "0007_remove_unused_legacy_tables.sql"
 
 
 class FullOperationsSchemaTests(unittest.TestCase):
@@ -64,6 +65,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
         self.assertTrue(MIGRATION.exists(), "full operations migration must exist")
         self.db.executescript(MIGRATION.read_text())
         self.db.executescript(SETTLEMENT_MIGRATION.read_text())
+        self.db.executescript(CLEANUP_MIGRATION.read_text())
         tables = {
             row[0] for row in self.db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
@@ -79,6 +81,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
             "daily_settlement_mission_items",
         }
         self.assertTrue(required.issubset(tables), sorted(required - tables))
+        self.assertFalse({"jobs","earnings","job_events","legacy_location_pings"} & tables)
         columns = {
             row[1] for row in self.db.execute("PRAGMA table_info(drivers)")
         }
