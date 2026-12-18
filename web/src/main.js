@@ -33,14 +33,78 @@ const notice = (message, bad = false) => {
   notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
 };
 async function login() {
-  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>شناسه ورود یا شماره موبایل<input name="username" type="text" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form><details id="bootstrap-box" hidden><summary>راه‌اندازی مدیر کل اولیه</summary><form id="bootstrap-form"><label>کلید یک‌بارمصرف راه‌اندازی<input name="secret" type="password" autocomplete="off" required></label><label>شناسه ورود<input name="username" type="text" required></label><label>شماره موبایل<input name="phone" type="tel"></label><label>نام مدیر<input name="display_name" type="text" required></label><label>رمز جدید مدیر (حداقل ۱۲ نویسه)<input name="password" type="password" minlength="12" required></label><button>ایجاد مدیر کل</button><small id="bootstrap-error" role="alert"></small></form></details></main>';
+  $('#app').innerHTML = `
+    <main class="login-page">
+      <section class="login" aria-labelledby="login-title">
+        <div class="login-brand">
+          <img class="brand-mark" src="/fleet-mark.svg" alt="نشان محمد ششم">
+          <span class="login-kicker">PEYK · OPERATIONS</span>
+        </div>
+        <h1 id="login-title">ورود به سامانه پیک</h1>
+        <p class="login-subtitle">پنل یکپارچه مدیریت ناوگان محمد ششم</p>
+        <div class="login-role-hints" aria-label="راهنمای شناسه ورود">
+          <span><b>پیک</b> شماره موبایل</span>
+          <span><b>مسئول شعبه</b> نام و نام خانوادگی</span>
+          <span><b>مدیر</b> شناسه اختصاصی</span>
+        </div>
+        <form id="login" novalidate>
+          <label for="login-username">نام کاربری یا شماره موبایل</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" placeholder="شناسه ورود خود را وارد کنید" required>
+          <label for="login-password">رمز عبور</label>
+          <div class="password-field">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="رمز عبور" required>
+            <button type="button" class="password-toggle" id="toggle-password" aria-label="نمایش رمز عبور" aria-pressed="false">نمایش</button>
+          </div>
+          <small id="err" class="login-error" role="alert" aria-live="polite"></small>
+          <button class="login-submit" type="submit"><span>ورود به سامانه</span><span aria-hidden="true">←</span></button>
+        </form>
+        <p class="login-footnote">دسترسی شما بر اساس نقش و شعبه تعریف‌شده در سامانه تعیین می‌شود.</p>
+        <details id="bootstrap-box" class="bootstrap-box" hidden>
+          <summary>راه‌اندازی مدیر کل اولیه</summary>
+          <form id="bootstrap-form">
+            <label>کلید یک‌بارمصرف راه‌اندازی<input name="secret" type="password" autocomplete="off" required></label>
+            <label>شناسه ورود<input name="username" type="text" required></label>
+            <label>شماره موبایل<input name="phone" type="tel"></label>
+            <label>نام مدیر<input name="display_name" type="text" required></label>
+            <label>رمز اولیه مدیر<input name="password" type="password" required></label>
+            <button type="submit">ایجاد مدیر کل</button>
+            <small id="bootstrap-error" role="alert"></small>
+          </form>
+        </details>
+      </section>
+      <aside class="login-aside" aria-hidden="true">
+        <div class="login-aside-mark">۰۱</div>
+        <div><span>FLEET CONTROL CENTER</span><h2>از یک نقطه،<br>تمام عملیات.</h2><p>مدیریت شیفت، اعزام، موقعیت ناوگان و تسویه در یک محیط یکپارچه.</p></div>
+        <div class="login-aside-bottom">MOHAMMAD SHISHAM · PEYK</div>
+      </aside>
+    </main>`;
   const status = await db.auth.getBootstrapStatus();
   if (status.data?.available) $('#bootstrap-box').hidden = false;
+  $('#toggle-password').onclick = () => {
+    const field = $('#login-password');
+    const visible = field.type === 'password';
+    field.type = visible ? 'text' : 'password';
+    $('#toggle-password').textContent = visible ? 'پنهان' : 'نمایش';
+    $('#toggle-password').setAttribute('aria-label', visible ? 'پنهان‌کردن رمز عبور' : 'نمایش رمز عبور');
+    $('#toggle-password').setAttribute('aria-pressed', String(visible));
+  };
   $('#login').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const result = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
-    if (result.error) $('#err').textContent = result.error.message; else start();
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.innerHTML = '<span class="login-spinner" aria-hidden="true"></span><span>در حال بررسی اطلاعات…</span>';
+    $('#err').textContent = '';
+    try {
+      const result = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
+      if (result.error) $('#err').textContent = result.error.message;
+      else start();
+    } catch (error) {
+      $('#err').textContent = error?.message || 'ورود انجام نشد. دوباره تلاش کنید.';
+    } finally {
+      submit.disabled = false;
+      submit.innerHTML = '<span>ورود به سامانه</span><span aria-hidden="true">←</span>';
+    }
   };
   $('#bootstrap-form').onsubmit = async e => {
     e.preventDefault();
@@ -55,7 +119,7 @@ async function login() {
     if (result.error) {
       $('#bootstrap-error').textContent = result.error.message;
     } else {
-      $('#bootstrap-error').textContent = 'مدیر کل ایجاد شد. اکنون با شناسه و رمز جدید وارد شوید.';
+      $('#bootstrap-error').textContent = 'مدیر کل ایجاد شد. اکنون با شناسه و رمز اولیه وارد شوید.';
       $('#bootstrap-box').open = false;
       $('#bootstrap-form').reset();
     }
