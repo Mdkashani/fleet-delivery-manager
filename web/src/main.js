@@ -46,7 +46,7 @@ async function login() {
         <div class="login-role-hints" aria-label="راهنمای شناسه ورود">
           <span><b>پیک</b> شماره موبایل</span>
           <span><b>مسئول شعبه</b> نام و نام خانوادگی</span>
-          <span><b>مدیر</b> شناسه اختصاصی</span>
+          <span><b>مدیر</b> نام و نام خانوادگی</span>
         </div>
         <form id="login" novalidate>
           <label for="login-username">نام کاربری یا شماره موبایل</label>
