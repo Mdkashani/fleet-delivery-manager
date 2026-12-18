@@ -18,7 +18,6 @@ ALTER TABLE shifts ADD COLUMN checkin_lng REAL;
 ALTER TABLE shifts ADD COLUMN checkout_lat REAL;
 ALTER TABLE shifts ADD COLUMN checkout_lng REAL;
 ALTER TABLE shifts ADD COLUMN driver_id TEXT;
-UPDATE shifts SET driver_id=(SELECT d.id FROM drivers d WHERE d.user_id=shifts.courier_id) WHERE driver_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS drivers (
   id TEXT PRIMARY KEY,
@@ -38,6 +37,7 @@ CREATE TABLE IF NOT EXISTS drivers (
 CREATE INDEX IF NOT EXISTS drivers_home_branch_status_queue_idx
   ON drivers(home_branch_id, operational_status, dispatch_rank, last_dispatch_at);
 CREATE INDEX IF NOT EXISTS drivers_user_id_idx ON drivers(user_id);
+UPDATE shifts SET driver_id=(SELECT d.id FROM drivers d WHERE d.user_id=shifts.courier_id) WHERE driver_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS vehicles (
   id TEXT PRIMARY KEY,
