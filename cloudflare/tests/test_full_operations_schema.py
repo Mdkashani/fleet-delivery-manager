@@ -45,9 +45,12 @@ class FullOperationsSchemaTests(unittest.TestCase):
         self.db.executescript(
             (ROOT / "migrations" / "0002_sales_missions.sql").read_text()
         )
-        self.db.execute(
-            "INSERT INTO branches(id,name,is_active) VALUES('b1','Test branch',1)"
-        )
+        self.db.executescript("""
+            INSERT INTO branches(id,name,is_active) VALUES
+              ('b1','Test branch',1),
+              ('main','Old main',1),
+              ('tehran-pars','Old Tehranpars',1);
+        """)
         self.db.execute(
             """INSERT INTO users(id,username,display_name,password_hash,password_salt,role,branch_id)
                VALUES('u1','courier1','Courier','hash','salt','courier','b1')"""
@@ -100,6 +103,13 @@ class FullOperationsSchemaTests(unittest.TestCase):
         }
         self.assertIn("profiles", views)
         self.assertIn("legacy_location_pings", tables)
+        branch_rows = {
+            row[0]: row[1:] for row in self.db.execute(
+                "SELECT id,code,latitude,longitude,dispatch_enabled FROM branches"
+            )
+        }
+        self.assertEqual(branch_rows["main"], ("main",35.6939722,51.4885794,1))
+        self.assertEqual(branch_rows["tehran-pars"], ("tehran-pars",35.726777,51.522479,0))
         self.assertEqual(
             self.db.execute("SELECT count(*) FROM drivers").fetchone()[0], 0
         )
