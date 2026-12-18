@@ -19,7 +19,11 @@ jobs:
           node-version: 22
       - name: Check Worker JavaScript syntax
         working-directory: cloudflare
-        run: node --check src/worker.mjs
+        run: |
+          for file in src/*.mjs; do
+            echo "Checking $file"
+            node --check "$file"
+          done
       - name: Smoke test deployed staging Worker
         working-directory: cloudflare
         run: |
