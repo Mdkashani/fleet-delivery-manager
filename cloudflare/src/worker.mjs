@@ -105,7 +105,7 @@ export default {
         try { body = await request.json(); } catch { return json({error:"درخواست نامعتبر است."},400); }
         const username = typeof body.username === "string" ? body.username.trim() : (typeof body.phone === "string" ? body.phone.trim() : "");
         const password = typeof body.password === "string" ? body.password : "";
-        if (!username || !password || username.length > 64 || password.length > 128) return json({error:"شناسه یا رمز عبور نامعتبر است."},400);
+        if (!username || !password || username.length > 100 || password.length > 128) return json({error:"شناسه یا رمز عبور نامعتبر است."},400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const attemptKey = await sha256(ip), now = new Date(), nowIso = now.toISOString();
         const attempt = await env.DB.prepare("SELECT window_started_at, attempts, blocked_until FROM login_attempts WHERE attempt_key=?").bind(attemptKey).first();
