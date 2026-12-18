@@ -11,9 +11,9 @@
 - [x] احراز هویت Worker از D1 sessions/users استفاده می‌کند.
 - [x] APIهای /db/query، /db/mutate و /rpc به Worker اضافه شدند.
 - [x] مسیرهای GPS فقط از D1 استفاده می‌کنند.
-- [x] Worker staging دوباره منتشر شد؛ فقط D1 binding باقی مانده و متغیرهای Supabase از تنظیمات Worker حذف شدند.
-- [x] وب‌اپ به کلاینت Cloudflare منتقل شد و dependency مربوط به Supabase JS حذف شد.
-- [x] اپ Flutter به کلاینت Cloudflare منتقل شد و dependency مربوط به Supabase Flutter حذف شد.
+- [x] Worker staging دوباره منتشر شد؛ فقط D1 binding باقی مانده و متغیرهای احراز هویت خارجی از تنظیمات Worker حذف شدند.
+- [x] وب‌اپ به کلاینت Cloudflare منتقل شد و dependency مربوط به کلاینت قدیمی حذف شد.
+- [x] اپ Flutter به کلاینت Cloudflare منتقل شد و dependency مربوط به SDK قدیمی حذف شد.
 - [x] فرستنده GPS از توکن نشست Worker استفاده می‌کند؛ SDK احراز هویت خارجی در isolate پس‌زمینه وجود ندارد.
 - [x] تست‌های schema و API و syntax همه ماژول‌های Worker در GitHub Actions موفق شدند.
 - [x] Smoke test staging برای health، رد درخواست‌های بدون احراز هویت، مسیرهای DB/RPC/GPS و CORS موفق شد.
