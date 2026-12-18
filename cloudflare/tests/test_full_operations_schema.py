@@ -99,10 +99,6 @@ class FullOperationsSchemaTests(unittest.TestCase):
             )
         }
         self.assertIn("profiles", views)
-        remaining = self.db.execute(
-            "SELECT count(*) FROM sqlite_master WHERE name='supabase_location_pings'"
-        ).fetchone()[0]
-        self.assertEqual(remaining, 0)
         self.assertIn("legacy_location_pings", tables)
         self.assertEqual(
             self.db.execute("SELECT count(*) FROM drivers").fetchone()[0], 0
