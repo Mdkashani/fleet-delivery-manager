@@ -57,6 +57,9 @@ class PeykAuth {
     }
     final loginUser = Map<String, dynamic>.from(result['user'] as Map);
     if (loginUser['role'] != 'courier') {
+      try {
+        await api.request('/auth/logout', method: 'POST', token: token, body: const {});
+      } catch (_) {}
       throw Exception('این اپلیکیشن فقط برای حساب پیک مجاز است.');
     }
     final prefs = await SharedPreferences.getInstance();
