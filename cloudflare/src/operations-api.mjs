@@ -107,7 +107,7 @@ export function canAccessTable(user, table, action = "select") {
     return user.role === "courier" && [
       "profiles","drivers","branches","vehicles","shifts","customers","orders",
       "assignments","assignment_stops","location_pings","route_earnings",
-      "route_alerts","daily_settlements","daily_settlement_items",
+      "route_alerts","daily_settlements","daily_settlement_items","daily_settlement_summary","daily_settlement_mission_items",
       "branch_support_requests","branch_support_request_drivers",
       "shopping_missions","shopping_mission_events","ledger_entries"
     ].includes(table);
@@ -142,7 +142,7 @@ function scopeFor(table, user) {
       daily_settlements: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_items dsi JOIN assignments a ON a.id=dsi.assignment_id WHERE a.dispatch_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_mission_items dsi JOIN shopping_missions m ON m.id=dsi.mission_id WHERE m.branch_id=?)", [branch,branch,branch]],
     daily_settlement_summary: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_items dsi JOIN assignments a ON a.id=dsi.assignment_id WHERE a.dispatch_branch_id=?) OR id IN (SELECT dsi.settlement_id FROM daily_settlement_mission_items dsi JOIN shopping_missions m ON m.id=dsi.mission_id WHERE m.branch_id=?)", [branch,branch,branch]],
     daily_settlement_mission_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?)) OR mission_id IN (SELECT id FROM shopping_missions WHERE branch_id=?)", [branch,branch]],
-      daily_settlement_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?))", [branch]],
+      daily_settlement_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?)) OR assignment_id IN (SELECT id FROM assignments WHERE dispatch_branch_id=?)", [branch,branch]],
       shopping_missions: ["branch_id=?", [branch]],
       shopping_mission_events: ["mission_id IN (SELECT id FROM shopping_missions WHERE branch_id=?)", [branch]],
       ledger_entries: ["courier_id IN (SELECT user_id FROM drivers WHERE home_branch_id=?)", [branch]]
@@ -169,6 +169,8 @@ function scopeFor(table, user) {
       branch_support_requests: ["id IN (SELECT request_id FROM branch_support_request_drivers WHERE driver_id=?)", [driver]],
       branch_support_request_drivers: ["driver_id=?", [driver]],
       daily_settlements: ["driver_id=?", [driver]],
+      daily_settlement_summary: ["driver_id=?", [driver]],
+      daily_settlement_mission_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id=?)", [driver]],
       daily_settlement_items: ["settlement_id IN (SELECT id FROM daily_settlements WHERE driver_id=?)", [driver]],
       shopping_missions: ["courier_id=?", [user.id]],
       shopping_mission_events: ["mission_id IN (SELECT id FROM shopping_missions WHERE courier_id=?)", [user.id]],
