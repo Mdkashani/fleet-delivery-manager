@@ -219,7 +219,6 @@ export function buildMutationQuery({ table, action, values, filters = [], user }
     return { sql: "INSERT INTO " + table + " (" + columns.join(",") + ") VALUES (" + columns.map(() => "?").join(",") + ") RETURNING *", params: [id,...params] };
   }
   if (action === "update") {
-    if (table === "branch_manager_members") throw new Error("به‌روزرسانی عضویت شعبه باید از مسیر اختصاصی انجام شود.");
     const where = [], whereParams = [];
     for (const filter of filters) {
       const column = assertIdentifier(filter.column);
