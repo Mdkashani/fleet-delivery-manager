@@ -1,3 +1,4 @@
+import { verifySupabaseSession, isGlobalManager, resolveActiveCourierShift } from "./supabase-bridge.mjs";
 import { validateLocationPing, canSubmitLocation, canReadLocations } from "./location-pings.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -94,45 +95,76 @@ export default {
       }
 
       if (path === "/locations/ping" && request.method === "POST") {
-        const user = await currentUser(request,env);
-        if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
-        if (!canSubmitLocation(user)) return json({error:"فقط حساب پیک مجاز به ارسال موقعیت است."},403);
+        const d1User = await currentUser(request,env);
+        const bridgeSession = d1User ? null : await verifySupabaseSession(request,env);
+        if (!d1User && !bridgeSession) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
+        if (d1User && !canSubmitLocation(d1User)) return json({error:"فقط حساب پیک مجاز به ارسال موقعیت است."},403);
         let body;
         try { body = await request.json(); } catch { return json({error:"بدنه درخواست نامعتبر است."},400); }
         const validation = validateLocationPing(body);
         if (!validation.ok) return json({error:validation.error},400);
         const {clientPingId,shiftId,lat,lng,accuracy,speed,heading,recordedAt} = validation.data;
-        const shift = await env.DB.prepare("SELECT id,courier_id,branch_id,status,ended_at FROM shifts WHERE id=? LIMIT 1").bind(shiftId).first();
-        if (!shift || shift.courier_id !== user.id || shift.status !== "active" || shift.ended_at !== null) {
-          return json({error:"شیفت فعال متعلق به این حساب پیدا نشد."},403);
+
+        if (d1User) {
+          const shift = await env.DB.prepare("SELECT id,courier_id,branch_id,status,ended_at FROM shifts WHERE id=? LIMIT 1").bind(shiftId).first();
+          if (!shift || shift.courier_id !== d1User.id || shift.status !== "active" || shift.ended_at !== null) {
+            return json({error:"شیفت فعال متعلق به این حساب پیدا نشد."},403);
+          }
+          await env.DB.prepare(
+            "INSERT INTO location_pings (id,client_ping_id,courier_id,shift_id,branch_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(client_ping_id) DO NOTHING"
+          ).bind(crypto.randomUUID(),clientPingId,d1User.id,shiftId,shift.branch_id,lat,lng,accuracy,speed,heading,recordedAt).run();
+          const saved = await env.DB.prepare("SELECT received_at FROM location_pings WHERE client_ping_id=?").bind(clientPingId).first();
+          return json({ok:true,received_at:saved?.received_at || new Date().toISOString(),storage:"d1-native"});
         }
+
+        const driverId = typeof body.driver_id === "string" ? body.driver_id.trim() : "";
+        const ownership = await resolveActiveCourierShift(bridgeSession,driverId,shiftId);
+        if (!ownership) return json({error:"پیک یا شیفت فعال متعلق به این حساب پیدا نشد."},403);
+        const {driver,shift} = ownership;
         await env.DB.prepare(
-          "INSERT INTO location_pings (id,client_ping_id,courier_id,shift_id,branch_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(client_ping_id) DO NOTHING"
-        ).bind(crypto.randomUUID(),clientPingId,user.id,shiftId,shift.branch_id,lat,lng,accuracy,speed,heading,new Date(recordedAt).toISOString()).run();
-        const saved = await env.DB.prepare("SELECT received_at FROM location_pings WHERE client_ping_id=?").bind(clientPingId).first();
-        return json({ok:true,received_at:saved?.received_at || new Date().toISOString()});
+          "INSERT INTO supabase_location_pings (id,client_ping_id,supabase_user_id,driver_id,shift_id,branch_id,driver_name,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(client_ping_id) DO NOTHING"
+        ).bind(crypto.randomUUID(),clientPingId,bridgeSession.user.id,driver.id,shift.id,shift.branch_id,driver.full_name || "پیک",lat,lng,accuracy,speed,heading,recordedAt).run();
+        const saved = await env.DB.prepare("SELECT received_at FROM supabase_location_pings WHERE client_ping_id=?").bind(clientPingId).first();
+        return json({ok:true,received_at:saved?.received_at || new Date().toISOString(),storage:"d1-supabase-bridge"});
       }
       if ((path === "/locations/latest" || path === "/locations/history") && request.method === "GET") {
-        const user = await currentUser(request,env);
-        if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
+        const d1User = await currentUser(request,env);
+        const bridgeSession = d1User ? null : await verifySupabaseSession(request,env);
+        if (!d1User && !bridgeSession) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
         const params = new URL(request.url).searchParams;
         const requestedBranch = params.get("branch_id");
-        if (!canReadLocations(user,requestedBranch)) return json({error:"دسترسی مشاهده موقعیت این شعبه را ندارید."},403);
-        const branchId = user.role === "manager" ? user.branch_id : requestedBranch;
-        if (path === "/locations/latest") {
+
+        if (d1User) {
+          if (!canReadLocations(d1User,requestedBranch)) return json({error:"دسترسی مشاهده موقعیت این شعبه را ندارید."},403);
+          const branchId = d1User.role === "manager" ? d1User.branch_id : requestedBranch;
+          if (path === "/locations/latest") {
+            const rows = await env.DB.prepare(
+              "SELECT p.id,p.courier_id,p.courier_id AS driver_id,u.display_name AS courier_name,p.shift_id,p.branch_id,b.name AS branch_name,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM location_pings p JOIN shifts s ON s.id=p.shift_id JOIN users u ON u.id=p.courier_id JOIN branches b ON b.id=p.branch_id WHERE s.status='active' AND s.ended_at IS NULL AND (? IS NULL OR p.branch_id=?) AND p.received_at=(SELECT MAX(p2.received_at) FROM location_pings p2 WHERE p2.shift_id=p.shift_id) ORDER BY p.received_at DESC LIMIT 500"
+            ).bind(branchId,branchId).all();
+            return json({locations:rows.results || []});
+          }
+          const courierId = params.get("courier_id"), from = params.get("from"), to = params.get("to");
+          if (from && !Number.isFinite(Date.parse(from))) return json({error:"زمان شروع نامعتبر است."},400);
+          if (to && !Number.isFinite(Date.parse(to))) return json({error:"زمان پایان نامعتبر است."},400);
           const rows = await env.DB.prepare(
-            "SELECT p.id,p.courier_id,u.display_name AS courier_name,p.shift_id,p.branch_id,b.name AS branch_name,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM location_pings p JOIN shifts s ON s.id=p.shift_id JOIN users u ON u.id=p.courier_id JOIN branches b ON b.id=p.branch_id WHERE s.status='active' AND s.ended_at IS NULL AND (? IS NULL OR p.branch_id=?) AND p.received_at=(SELECT MAX(p2.received_at) FROM location_pings p2 WHERE p2.shift_id=p.shift_id) ORDER BY p.received_at DESC LIMIT 500"
-          ).bind(branchId,branchId).all();
+            "SELECT p.id,p.courier_id,p.courier_id AS driver_id,u.display_name AS courier_name,p.shift_id,p.branch_id,b.name AS branch_name,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM location_pings p JOIN users u ON u.id=p.courier_id JOIN branches b ON b.id=p.branch_id WHERE (? IS NULL OR p.branch_id=?) AND (? IS NULL OR p.courier_id=?) AND (? IS NULL OR p.recorded_at>=?) AND (? IS NULL OR p.recorded_at<=?) ORDER BY p.recorded_at DESC LIMIT 2000"
+          ).bind(branchId,branchId,courierId,courierId,from,from,to,to).all();
           return json({locations:rows.results || []});
         }
-        const courierId = params.get("courier_id");
-        const from = params.get("from");
-        const to = params.get("to");
+
+        if (!isGlobalManager(bridgeSession)) return json({error:"دسترسی مشاهده موقعیت ناوگان ندارید."},403);
+        if (path === "/locations/latest") {
+          const rows = await env.DB.prepare(
+            "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE (? IS NULL OR p.branch_id=?) AND p.received_at=(SELECT MAX(p2.received_at) FROM supabase_location_pings p2 WHERE p2.shift_id=p.shift_id) ORDER BY p.received_at DESC LIMIT 500"
+          ).bind(requestedBranch,requestedBranch).all();
+          return json({locations:rows.results || []});
+        }
+        const courierId = params.get("courier_id"), from = params.get("from"), to = params.get("to");
         if (from && !Number.isFinite(Date.parse(from))) return json({error:"زمان شروع نامعتبر است."},400);
         if (to && !Number.isFinite(Date.parse(to))) return json({error:"زمان پایان نامعتبر است."},400);
         const rows = await env.DB.prepare(
-          "SELECT p.id,p.courier_id,u.display_name AS courier_name,p.shift_id,p.branch_id,b.name AS branch_name,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM location_pings p JOIN users u ON u.id=p.courier_id JOIN branches b ON b.id=p.branch_id WHERE (? IS NULL OR p.branch_id=?) AND (? IS NULL OR p.courier_id=?) AND (? IS NULL OR p.recorded_at>=?) AND (? IS NULL OR p.recorded_at<=?) ORDER BY p.recorded_at DESC LIMIT 2000"
-        ).bind(branchId,branchId,courierId,courierId,from,from,to,to).all();
+          "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE (? IS NULL OR p.branch_id=?) AND (? IS NULL OR p.driver_id=?) AND (? IS NULL OR p.recorded_at>=?) AND (? IS NULL OR p.recorded_at<=?) ORDER BY p.recorded_at DESC LIMIT 2000"
+        ).bind(requestedBranch,requestedBranch,courierId,courierId,from,from,to,to).all();
         return json({locations:rows.results || []});
       }
 
