@@ -85,11 +85,11 @@ export default {
         let body;
         try { body = await request.json(); } catch { return json({error:"بدنه درخواست نامعتبر است."},400); }
         const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-        const username = (typeof body.username === "string" ? body.username.trim() : "") || phone;
-        const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
-        const password = typeof body.password === "string" ? body.password : "";
-        if (!username || username.length > 64 || phone.length > 32 || displayName.length < 2 || displayName.length > 80 || password.length < 12 || password.length > 128) {
-          return json({error:"شناسه، نام و رمز مدیر معتبر نیستند؛ رمز باید حداقل ۱۲ نویسه باشد."},400);
+        const displayName = typeof body.display_name === "string" ? body.display_name.trim().replace(/\\s+/g," ") : "";
+        const username = displayName;
+        const password = "7710";
+        if (!username || username.length < 3 || username.length > 100 || phone.length > 32 || displayName.length < 3 || displayName.length > 100) {
+          return json({error:"نام و نام خانوادگی مدیر یا شماره تماس معتبر نیست."},400);
         }
         const hashed = await hashPassword(password);
         const userId = crypto.randomUUID(), timestamp = new Date().toISOString();
