@@ -264,7 +264,7 @@ Widget _earningsPage(){
     for(final settlement in settlements.take(5)) Card(child:ListTile(
       leading:const Icon(Icons.receipt_long_outlined),
       title:Text('تسویه ${settlement['settlement_date']}'),
-      subtitle:Text('${settlement['assignment_count']} مأموریت · ${settlement['package_count']} بسته'),
+      subtitle:Text('${settlement['assignment_count']} مأموریت عادی · ${settlement['shopping_mission_count']??0} سفر فروشگاهی · ${settlement['package_count']} بسته · کرایه فروشگاهی ${settlement['shopping_mission_total_toman']??0} تومان'),
       trailing:Text('${settlement['total_toman']} تومان'),
     )),
     const Padding(padding:EdgeInsets.all(12),child:Text('مبالغ از مأموریت‌های تکمیل‌شده و کرایه/انعام تأییدشده سرور محاسبه می‌شوند. وضعیت تسویه نهایی را مدیر مجموعه ثبت می‌کند.',style:TextStyle(color:Colors.black54))),
