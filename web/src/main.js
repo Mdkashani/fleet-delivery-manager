@@ -7,7 +7,7 @@ const db = createCloudflareClient(cloudflareApiUrl);
 
 const state = {
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
-  locations: [], gpsBridgeStatus: 'unknown', shifts: [], shiftHistory: [], settlements: [], attendanceMonth: new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0'), tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
+  locations: [], gpsBridgeStatus: 'unknown', shifts: [], shiftHistory: [], settlements: [], shoppingMissions: [], attendanceMonth: new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0'), tab: 'overview', activeBranchId: null, error: '', busy: false, filters: { q: '' }
 };
 const $ = s => document.querySelector(s);
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n || 0)) + ' تومان';
@@ -62,7 +62,7 @@ async function login() {
   };
 }
 function shell() {
-  $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="vehicles">وسایل نقلیه</button><button data-tab="rates">تعرفه مسیر</button><button data-tab="reports">گزارش‌ها</button><button data-tab="earnings">کرایه و انعام</button></nav><button id="logout">خروج</button></aside><main><header><div class="page-brand"><img src="/fleet-mark.svg" alt="نشان محمد ششم"><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div></div><div class="header-actions"><label class="branch-context">شعبه این سیستم<select id="branch-context" aria-label="شعبه عملیاتی"></select></label><span class="connection">● اتصال پنل</span></div></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
+  $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="vehicles">وسایل نقلیه</button><button data-tab="rates">تعرفه مسیر</button><button data-tab="reports">گزارش‌ها</button><button data-tab="earnings">کرایه و انعام</button><button data-tab="shopping">سفر فروشگاهی</button></nav><button id="logout">خروج</button></aside><main><header><div class="page-brand"><img src="/fleet-mark.svg" alt="نشان محمد ششم"><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div></div><div class="header-actions"><label class="branch-context">شعبه این سیستم<select id="branch-context" aria-label="شعبه عملیاتی"></select></label><span class="connection">● اتصال پنل</span></div></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
   $('#logout').onclick = async () => { await db.auth.signOut(); login(); };
 }
@@ -100,11 +100,12 @@ async function load() {
     db.from('shifts').select('id,driver_id,branch_id,started_at,ended_at,status,checkin_lat,checkin_lng,checkout_lat,checkout_lng,drivers(full_name)').order('started_at',{ascending:false}).limit(3000),
     db.from('daily_settlements').select('id,settlement_date,driver_id,assignment_count,stop_count,package_count,fare_total_toman,tip_total_toman,total_toman,settled_at,drivers(full_name)').order('settled_at',{ascending:false}).limit(100),
     db.from('branch_support_requests').select('id,source_branch_id,target_branch_id,order_id,requested_driver_count,cargo_description,vehicle_type,status,review_note,review_reason_code,created_at,reviewed_at').order('created_at',{ascending:false}).limit(100),
-    db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200)
+    db.from('branch_support_request_drivers').select('id,request_id,driver_id,status,invited_at,responded_at').order('invited_at',{ascending:false}).limit(200),
+    db.from('shopping_missions').select('id,mission_code,branch_id,courier_id,destination,description,scheduled_at,fare_toman,status,created_at,profiles(full_name,phone)').order('created_at',{ascending:false}).limit(300)
   ]);
   const failed = queries.find(q => q.error);
   if (failed) { state.error = failed.error.message; return; }
-  [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.shiftHistory,state.settlements,state.supportRequests,state.supportInvites] = queries.map(q => q.data || []);
+  [state.drivers,state.branches,state.profiles,state.branchManagers,state.customers,state.orders,state.jobs,state.earnings,state.alerts,state.locations,state.vehicles,state.rates,state.shifts,state.shiftHistory,state.settlements,state.supportRequests,state.supportInvites,state.shoppingMissions] = queries.map(q => q.data || []);
   const preferredBranch = state.branches.find(b => b.id === state.activeBranchId)
     || state.branches.find(b => b.id === localStorage.getItem('fleet-active-branch'))
     || state.branches.find(b => b.code === 'branch_1')
@@ -364,7 +365,7 @@ function csvExport(kind) {
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=data.name;a.click();URL.revokeObjectURL(url);
 }
 function render() {
-  const titles={overview:'داشبورد عملیات',drivers:'پیک‌ها',customers:'مشتریان',orders:'سفارش‌ها',assignments:'فراخوان و مأموریت‌ها',routes:'مسیر و هشدار',earnings:'حساب شبانه پیک‌ها',vehicles:'وسایل نقلیه',rates:'تعرفه مسیر',reports:'گزارش‌ها'};
+  const titles={overview:'داشبورد عملیات',drivers:'پیک‌ها',customers:'مشتریان',orders:'سفارش‌ها',assignments:'فراخوان و مأموریت‌ها',routes:'مسیر و هشدار',earnings:'حساب شبانه پیک‌ها',vehicles:'وسایل نقلیه',rates:'تعرفه مسیر',reports:'گزارش‌ها',shopping:'سفر فروشگاهی'};
   $('#title').textContent=titles[state.tab];
   const branchSelect=$('#branch-context');
   if(branchSelect){
@@ -374,7 +375,7 @@ function render() {
     branchSelect.onchange=()=>{state.activeBranchId=branchSelect.value;localStorage.setItem('fleet-active-branch',state.activeBranchId);render();};
   }
   if(state.error){$('#view').innerHTML='<p class="error">'+esc(state.error)+'</p>';return;}
-  const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,vehicles:vehiclesView,rates:ratesView,reports:reportsView,earnings:earningsView};
+  const views={overview,drivers:driversView,customers:customersView,orders:ordersView,assignments:assignmentsView,routes:alertsView,vehicles:vehiclesView,rates:ratesView,reports:reportsView,earnings:earningsView,shopping:shoppingMissionsView};
   $('#view').innerHTML=views[state.tab]();
   if(state.tab==='overview')initFleetMap();
   const search=$('#search'); if(search) search.oninput=()=>{state.filters.q=search.value;const pos=search.selectionStart;render();$('#search')?.focus();$('#search')?.setSelectionRange(pos,pos);};
@@ -648,6 +649,9 @@ async function action(key) {
   if(key.startsWith('invite-support:'))return inviteSupport(key.split(':')[1]);
   if(key.startsWith('cancel-support:'))return cancelSupport(key.split(':')[1]);
   if(key==='closeout-today')return closeoutToday();
+  if(key==='new-shopping-mission')return newShoppingMission();
+  if(key.startsWith('set-shopping-fare:'))return setShoppingMissionFare(key.split(':')[1]);
+  if(key.startsWith('cancel-shopping-mission:'))return cancelShoppingMission(key.split(':')[1]);
   if(key==='new-vehicle')return editVehicle();
   if(key.startsWith('edit-vehicle:'))return editVehicle(key.split(':')[1]);
   if(key==='new-rate')return newRate();
@@ -685,6 +689,8 @@ async function start() {
     .on('postgres_changes',{event:'*',schema:'public',table:'daily_settlements'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_requests'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_request_drivers'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shopping_missions'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shopping_mission_events'},refresh)
     .subscribe();
   if(!window.fleetGpsFreshnessTimer){window.fleetGpsFreshnessTimer=window.setInterval(async()=>{if(state.tab!=='overview'||state.busy||window.fleetGpsRefreshBusy)return;window.fleetGpsRefreshBusy=true;try{await refresh();}finally{window.fleetGpsRefreshBusy=false;}},30000);}
 }
