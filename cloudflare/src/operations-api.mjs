@@ -319,7 +319,8 @@ export async function handleDataApi(request, env, user, path) {
       const result = await fetchRows(env.DB, table, selection, filters, user, order, body.limit ?? 100);
       const data = await hydrateRows(env.DB, table, result.rows, result.parsed, user);
       if (body.single === true) {
-        if (data.length > 1 && body.maybe_single !== true) return Response.json({ data: null, error: { message: "بیش از یک رکورد بازگشت داده شد." } }, { status: 409 });
+        if (data.length > 1) return Response.json({ data: null, error: { message: "بیش از یک رکورد بازگشت داده شد." } }, { status: 409 });
+        if (data.length === 0 && body.maybe_single !== true) return Response.json({ data: null, error: { message: "رکورد موردنظر پیدا نشد." } }, { status: 404 });
         return Response.json({ data: data[0] || null, error: null });
       }
       return Response.json({ data, error: null });
