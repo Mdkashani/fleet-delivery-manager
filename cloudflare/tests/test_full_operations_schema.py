@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "migrations" / "0005_full_operations_schema.sql"
+SETTLEMENT_MIGRATION = ROOT / "migrations" / "0006_shopping_mission_settlement.sql"
 
 
 class FullOperationsSchemaTests(unittest.TestCase):
@@ -62,6 +63,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
     def test_migration_creates_complete_operational_model(self):
         self.assertTrue(MIGRATION.exists(), "full operations migration must exist")
         self.db.executescript(MIGRATION.read_text())
+        self.db.executescript(SETTLEMENT_MIGRATION.read_text())
         tables = {
             row[0] for row in self.db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
@@ -74,6 +76,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
             "branch_support_requests", "branch_support_request_drivers",
             "daily_settlements", "daily_settlement_items", "location_pings",
             "shopping_missions", "shopping_mission_events", "ledger_entries",
+            "daily_settlement_mission_items",
         }
         self.assertTrue(required.issubset(tables), sorted(required - tables))
         columns = {
@@ -102,6 +105,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
             )
         }
         self.assertIn("profiles", views)
+        self.assertIn("daily_settlement_summary", views)
         self.assertIn("legacy_location_pings", tables)
         branch_rows = {
             row[0]: row[1:] for row in self.db.execute(
