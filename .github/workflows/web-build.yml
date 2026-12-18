@@ -33,8 +33,7 @@ jobs:
       - name: Build production bundle
         working-directory: web
         env:
-          VITE_SUPABASE_URL: https://mopgnxfdmjiyxfelfsiq.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_iwYW2pwzUI2d85TV3bi_Jg_QgBLidSs
+          VITE_CLOUDFLARE_API_URL: https://peyk-api-staging.mostafa-d-kashani.workers.dev
         run: npm run build
       - name: Check dependency vulnerabilities
         working-directory: web
