@@ -117,7 +117,7 @@ async function login() {
     if (result.error) {
       $('#bootstrap-error').textContent = result.error.message;
     } else {
-      $('#bootstrap-error').textContent = 'مدیر کل ایجاد شد. اکنون با شناسه و رمز اولیه وارد شوید.';
+      $('#bootstrap-error').textContent = 'مدیر کل ایجاد شد. شناسه ورود: ' + String(f.get('display_name')||'').trim() + ' · رمز اولیه: 7710. اکنون وارد شوید.';
       $('#bootstrap-box').open = false;
       $('#bootstrap-form').reset();
     }
