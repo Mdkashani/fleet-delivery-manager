@@ -623,7 +623,42 @@ async function editBranch(id) {
       if(error)throw error;
     });
 }
-async function newBranchManager() {
+async 
+function newCourierAccount(){
+ const branches=state.branches.filter(b=>b.is_active);
+ const defaultBranch=branches.find(b=>b.id===state.activeBranchId)||branches[0];
+ const fields=field("نام و نام خانوادگی پیک","full_name","","text",true,'maxlength="100"')+
+  field("شماره موبایل پیک","phone","","tel",true,'inputmode="numeric" placeholder="09123456789" pattern="09[0-9]{9}"')+
+  field("کد پرسنلی (اختیاری)","employee_code","","text",false,'maxlength="40"')+
+  selectField("شعبه اصلی پیک","branch_id",branches.map(b=>[b.id,b.name]),defaultBranch?.id||"");
+ modal("ایجاد حساب پیک جدید",'<form id="courier-account-form" class="edit-form">'+
+  '<p class="muted">سامانه برای پیک حساب ورود می‌سازد. شناسه و رمز اولیه هر دو شماره موبایل او خواهد بود.</p>'+
+  fields+'<div class="form-actions"><button type="submit" class="primary">ساخت حساب و نمایش مشخصات ورود</button></div><small id="courier-account-error" role="alert"></small></form>');
+ $('#courier-account-form').onsubmit=async e=>{
+  e.preventDefault();const form=e.currentTarget,submit=form.querySelector('button[type="submit"]'),data=new FormData(form);
+  submit.disabled=true;submit.textContent="در حال ساخت حساب…";$('#courier-account-error').textContent="";
+  try{
+   const {data:created,error}=await db.rpc("manager_create_courier_account",{
+    full_name:String(data.get("full_name")||"").trim(),phone:String(data.get("phone")||"").trim(),
+    employee_code:String(data.get("employee_code")||"").trim()||null,branch_id:data.get("branch_id")
+   });
+   if(error)throw error;
+   if(!created?.username||!created?.initial_password)throw Error("حساب ساخته شد اما مشخصات ورود از سرور دریافت نشد؛ قبل از بستن این پنجره با پشتیبانی تماس بگیرید.");
+   await refresh();
+   const credential=esc(created.username),password=esc(created.initial_password),name=esc(created.display_name||data.get("full_name"));
+   const panel=document.querySelector("#modal .modal");
+   panel.innerHTML='<header><h2>حساب پیک ساخته شد</h2><button type="button" data-close>بستن</button></header>'+
+    '<div class="credential-result"><p><b>'+name+'</b> با موفقیت به شعبه متصل شد.</p>'+
+    '<p class="credential-warning">این مشخصات را به پیک تحویل دهید. رمز اولیه همان شماره موبایل است.</p>'+
+    '<label>شناسه ورود</label><div class="credential-value"><code>'+credential+'</code><button type="button" data-copy="'+credential+'">کپی</button></div>'+
+    '<label>رمز اولیه</label><div class="credential-value"><code>'+password+'</code><button type="button" data-copy="'+password+'">کپی</button></div>'+
+    '<button type="button" class="primary credential-done" data-close>متوجه شدم</button></div>';
+   panel.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$("#modal")?.remove());
+   panel.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{const value=b.dataset.copy;try{await navigator.clipboard.writeText(value);b.textContent="کپی شد";}catch{b.textContent="کپی خودکار ممکن نیست";}});
+  }catch(error){$('#courier-account-error').textContent=error?.message||"ساخت حساب انجام نشد.";submit.disabled=false;submit.textContent="ساخت حساب و نمایش مشخصات ورود";}
+ };
+}
+function newBranchManager() {
   if(!state.profiles.length){notice('ابتدا برای مدیر شعبه حساب کاربری بسازید و نقش آن را manager قرار دهید.',true);return;}
   formModal('تعیین مدیر شعبه',selectField('شعبه','branch_id',state.branches.map(b=>[b.id,b.name]))+selectField('حساب مدیر','user_id',state.profiles.map(p=>[p.id,p.full_name+' — '+(p.phone||'بدون تماس')])),
     async f=>{
@@ -703,7 +738,7 @@ async function cancelSupport(id) {
     });
 }
 async function action(key) {
-  if(key==='new-driver')return editDriver();
+  if(key==='new-driver')return newCourierAccount();
   if(key==='new-branch-manager')return newBranchManager();
   if(key.startsWith('edit-branch:'))return editBranch(key.split(':')[1]);
   if(key.startsWith('toggle-branch-dispatch:')){const p=key.split(':');return toggleBranchDispatch(p[1],p[2]==='true');}
