@@ -219,6 +219,15 @@ Widget _earningsPage(){
       if(date.day==now.day){dailyFare+=rowFare;dailyTips+=rowTips;dailyCount++;}
     }
   }
+  for(final row in ledgerEntries){
+    final date=DateTime.tryParse((row['created_at']??'').toString())?.toLocal();
+    if(date==null)continue;
+    final amount=(row['amount_toman'] as num? ?? 0).toInt();
+    if(date.year==now.year&&date.month==now.month){
+      monthlyFare+=amount;monthlyCount++;
+      if(date.day==now.day){dailyFare+=amount;dailyCount++;}
+    }
+  }
   return ListView(padding:const EdgeInsets.all(16),children:[
     const Text('درآمد من',style:TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
     const SizedBox(height:12),
