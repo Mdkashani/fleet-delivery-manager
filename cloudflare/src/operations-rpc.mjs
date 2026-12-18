@@ -29,6 +29,26 @@ async function hashInitialPassword(password){
  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},key,256);
  return {password_hash:btoa(String.fromCharCode(...new Uint8Array(bits))),password_salt:btoa(String.fromCharCode(...salt)),password_iterations:210000};
 }
+async function createBranchManagerAccount(db,u,p){
+ if(!isGlobal(u))fail("فقط مدیر کل می‌تواند حساب مسئول شعبه ایجاد کند.");
+ const fullName=String(p.full_name||"").trim().replace(/\s+/g," ");
+ const username=fullName;
+ const branchId=String(p.branch_id||"").trim();
+ if(fullName.length<3||fullName.length>100)fail("نام و نام خانوادگی مسئول را کامل وارد کنید.");
+ if(!branchId)fail("شعبه مسئول را انتخاب کنید.");
+ const branch=await one(db,"SELECT id FROM branches WHERE id=? AND is_active=1 LIMIT 1",branchId);
+ if(!branch)fail("شعبه انتخاب‌شده فعال نیست.");
+ const duplicate=await one(db,"SELECT id FROM users WHERE lower(username)=lower(?) LIMIT 1",username);
+ if(duplicate)fail("برای این نام کاربری قبلاً حساب ساخته شده است.");
+ const userId=id(),timestamp=nowIso(),initialPassword="1077";
+ const hashed=await hashInitialPassword(initialPassword);
+ await batch(db,[
+  ["INSERT INTO users (id,username,display_name,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?, 'manager','branch',?,1,?,?)",userId,username,fullName,hashed.password_hash,hashed.password_salt,hashed.password_iterations,branchId,timestamp,timestamp],
+  ["INSERT INTO branch_manager_members (branch_id,user_id,is_active,assigned_at,assigned_by) VALUES (?,?,1,?,?)",branchId,userId,timestamp,u.id]
+ ]);
+ await audit(db,u,null,null,"branch_manager_account_created",{username,branch_id:branchId});
+ return {user_id:userId,username,initial_password:initialPassword,branch_id:branchId,display_name:fullName,credential_delivery:"show_once"};
+}
 async function createCourierAccount(db,u,p){
  await requireManager(u);
  const fullName=String(p.full_name||"").trim();
@@ -311,6 +331,7 @@ export async function executeRpc(env,user,name,p={}){
  case "driver_finish_assignment":return finishAssignment(db,user,p);
  case "driver_request_vehicle_change":return requestVehicleChange(db,user,p);
  case "manager_resolve_order_branch":return resolveOrderBranch(db,user,p);
+ case "manager_create_branch_manager":return createBranchManagerAccount(db,user,p);
  case "manager_create_courier_account":return createCourierAccount(db,user,p);
  case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
  case "manager_create_manual_assignment":return createManualAssignment(db,user,p);
