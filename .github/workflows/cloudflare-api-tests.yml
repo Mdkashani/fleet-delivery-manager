@@ -43,6 +43,14 @@ jobs:
             body:JSON.stringify({name:'manager_dispatch_candidates',params:{p_order_id:'not-authenticated'}})
           });
           if (dispatchRpcGate.status !== 401) throw new Error('dispatch candidate RPC must reject unauthenticated requests');
+          for (const name of ['manager_create_branch_manager','manager_create_courier_account']) {
+            const response = await fetch(base + '/rpc', {
+              method:'POST',
+              headers:{'content-type':'application/json'},
+              body:JSON.stringify({name,params:{full_name:'CI unauthenticated',phone:'09120000000',branch_id:'main'}})
+            });
+            if (response.status !== 401) throw new Error(name + ' must reject unauthenticated requests; got ' + response.status);
+          }
           const missionRpcGate = await fetch(base + '/rpc', {
             method:'POST',
             headers:{'content-type':'application/json'},
