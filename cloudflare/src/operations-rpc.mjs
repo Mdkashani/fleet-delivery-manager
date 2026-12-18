@@ -306,7 +306,8 @@ export async function executeRpc(env,user,name,p={}){
  case "driver_finish_assignment":return finishAssignment(db,user,p);
  case "driver_request_vehicle_change":return requestVehicleChange(db,user,p);
  case "manager_resolve_order_branch":return resolveOrderBranch(db,user,p);
- case "manager_create_courier_account":return createCourierAccount(db,user,p);\n case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
+ case "manager_create_courier_account":return createCourierAccount(db,user,p);
+ case "manager_dispatch_candidates":return dispatchCandidates(db,user,p);
  case "manager_create_manual_assignment":return createManualAssignment(db,user,p);
  case "manager_cancel_offered_assignment":return cancelOfferedAssignment(db,user,p);
  case "manager_resolve_vehicle_change":return resolveVehicleChange(db,user,p);
