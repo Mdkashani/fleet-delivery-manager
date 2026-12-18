@@ -41,6 +41,7 @@ CREATE INDEX IF NOT EXISTS drivers_home_branch_status_queue_idx
   ON drivers(home_branch_id, operational_status, dispatch_rank, last_dispatch_at);
 CREATE INDEX IF NOT EXISTS drivers_user_id_idx ON drivers(user_id);
 UPDATE shifts SET driver_id=(SELECT d.id FROM drivers d WHERE d.user_id=shifts.courier_id) WHERE driver_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS shifts_one_active_per_driver_idx ON shifts(driver_id) WHERE status='active';
 
 CREATE TABLE IF NOT EXISTS vehicles (
   id TEXT PRIMARY KEY,
