@@ -250,7 +250,13 @@ export function buildMutationQuery({ table, action, values, filters = [], user }
 async function fetchRows(db, table, select, filters, user, order = [], limit = 100) {
   const built = buildSelectQuery({ table, select, filters, order, limit, user });
   const result = await db.prepare(built.sql).bind(...built.params).all();
-  return { rows: result.results || [], parsed: built.parsed };
+  const booleanColumns = new Set(["is_active","dispatch_enabled","approved","vehicle_change_requested"]);
+  const rows = (result.results || []).map(source => {
+    const row = { ...source };
+    for (const column of booleanColumns) if (column in row && row[column] !== null) row[column] = row[column] === 1;
+    return row;
+  });
+  return { rows, parsed: built.parsed };
 }
 
 async function hydrateRows(db, table, rows, parsed, user, depth = 0) {
