@@ -163,15 +163,15 @@ async function createManualAssignment(db,u,p){
 }
 async function cancelOfferedAssignment(db,u,p){
  await requireManager(u);const aid=String(p.p_assignment_id||""),reason=String(p.p_reason||"").trim();if(!reason)fail("ثبت علت لغو الزامی است.");
- const a=await one(db,"SELECT id,driver_id,dispatch_branch_id,status FROM assignments WHERE id=?",aid);if(!a)fail("مأموریت پیدا نشد.");
- if(!await canManageBranch(db,u,a.dispatch_branch_id))fail("فقط مدیر شعبه مسئول می‌تواند مأموریت را لغو کند.");
- if(a.status!=="offered")fail("فقط مأموریت پیشنهادشده و هنوز شروع‌نشده قابل لغو است.");
+ const a=await one(db,"SELECT a.id,a.driver_id,a.dispatch_branch_id,a.status,d.home_branch_id FROM assignments a JOIN drivers d ON d.id=a.driver_id WHERE a.id=?",aid);if(!a)fail("مأموریت پیدا نشد.");
+ if(!await canManageBranch(db,u,a.home_branch_id))fail("فقط مدیر شعبه اصلی پیک می‌تواند مأموریت پیش از شروع را لغو کند.");
+ if(!["offered","accepted"].includes(a.status))fail("مأموریت شروع شده یا پایان یافته و قابل لغو نیست.");
  if(await one(db,"SELECT id FROM assignment_stops WHERE assignment_id=? AND status<>'pending' LIMIT 1",aid))fail("پس از شروع عملیات توقف، لغو از این مسیر مجاز نیست.");
  const r=await batch(db,[
- ["UPDATE assignments SET status='cancelled' WHERE id=? AND status='offered'",aid],
- ["UPDATE orders SET status='ready' WHERE id IN (SELECT order_id FROM assignment_stops WHERE assignment_id=?) AND status='assigned'",aid],
- ["UPDATE branch_support_request_drivers SET status='cancelled' WHERE status IN ('invited','accepted') AND driver_id=? AND request_id IN (SELECT id FROM branch_support_requests WHERE order_id IN (SELECT order_id FROM assignment_stops WHERE assignment_id=?))",a.driver_id,aid],
- ["INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,occurred_at) VALUES (?,?,?,?,?,?,?)",id(),u.id,a.driver_id,aid,"manager_cancelled_offer",JSON.stringify({reason}),nowIso()]
+  ["UPDATE assignments SET status='cancelled' WHERE id=? AND status IN ('offered','accepted')",aid],
+  ["UPDATE orders SET status='ready' WHERE id IN (SELECT order_id FROM assignment_stops WHERE assignment_id=?) AND status='assigned'",aid],
+  ["UPDATE branch_support_request_drivers SET status='accepted' WHERE status='assigned' AND driver_id=? AND request_id IN (SELECT id FROM branch_support_requests WHERE order_id IN (SELECT order_id FROM assignment_stops WHERE assignment_id=?))",a.driver_id,aid],
+  ["INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,occurred_at) VALUES (?,?,?,?,?,?,?)",id(),u.id,a.driver_id,aid,"manager_cancelled_offer",JSON.stringify({reason,driver_home_branch_id:a.home_branch_id,dispatch_branch_id:a.dispatch_branch_id}),nowIso()]
  ]);
  if(r[0]?.meta?.changes!==1)fail("لغو مأموریت انجام نشد.");await syncDriverStatus(db,a.driver_id);return null;
 }
@@ -214,9 +214,17 @@ async function inviteSupportDrivers(db,u,p){
 }
 async function cancelSupportInvitation(db,u,p){
  await requireManager(u);const iid=String(p.p_invitation_id||""),reason=String(p.p_reason||"").trim();if(!reason)fail("ثبت علت لغو دعوت الزامی است.");
- const i=await one(db,"SELECT i.id,i.status,d.home_branch_id FROM branch_support_request_drivers i JOIN drivers d ON d.id=i.driver_id WHERE i.id=?",iid);
+ const i=await one(db,"SELECT i.id,i.status,i.request_id,i.driver_id,d.home_branch_id FROM branch_support_request_drivers i JOIN drivers d ON d.id=i.driver_id WHERE i.id=?",iid);
  if(!i)fail("دعوت همکاری پیدا نشد.");if(!await canManageBranch(db,u,i.home_branch_id))fail("فقط مدیر شعبه اصلی پیک می‌تواند دعوت را لغو کند.");
- if(i.status!=="accepted")fail("این دعوت دیگر قابل لغو نیست.");await run(db,"UPDATE branch_support_request_drivers SET status='cancelled',response_reason=? WHERE id=?",reason,iid);return null;
+ if(!["invited","accepted","assigned"].includes(i.status))fail("این دعوت دیگر قابل لغو نیست.");
+ const request=await one(db,"SELECT source_branch_id,target_branch_id,order_id FROM branch_support_requests WHERE id=?",i.request_id);
+ if(!request)fail("درخواست پشتیبانی پیدا نشد.");
+ const assignment=await one(db,"SELECT a.id,a.status FROM assignments a JOIN assignment_stops st ON st.assignment_id=a.id WHERE a.driver_id=? AND a.dispatch_branch_id=? AND st.order_id=? AND a.status IN ('offered','accepted','in_progress','returning') ORDER BY a.created_at DESC LIMIT 1",i.driver_id,request.source_branch_id,request.order_id);
+ if(i.status==="assigned"&&!assignment)fail("مأموریت پشتیبانی قبلاً تکمیل شده یا قابل بازیابی نیست.");
+ if(assignment){if(!["offered","accepted"].includes(assignment.status))fail("مسیر پیک شروع شده و دعوت قابل لغو نیست.");await cancelOfferedAssignment(db,u,{p_assignment_id:assignment.id,p_reason:reason});}
+ await run(db,"UPDATE branch_support_request_drivers SET status='cancelled',responded_at=?,response_reason=? WHERE id=?",nowIso(),reason,iid);
+ await run(db,"INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,occurred_at) VALUES (?,?,?,?,?,?,?)",id(),u.id,i.driver_id,assignment?.id||null,"manager_cancelled_support_invitation",JSON.stringify({invitation_id:iid,request_id:i.request_id,reason}),nowIso());
+ return null;
 }
 async function respondBranchSupport(db,u,p){
  const d=await driverRow(db,u),iid=String(p.p_invitation_id||""),accept=p.p_accept===true,reason=String(p.p_reason||"").trim();
