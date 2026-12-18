@@ -113,13 +113,13 @@ function scopeFor(table, user) {
     const branch = user.branch_id;
     if (!branch) return { sql: "0=1", params: [] };
     const scopes = {
-      profiles: ["id IN (SELECT user_id FROM branch_manager_members WHERE branch_id=? AND is_active=1) OR id=?", [branch,user.id]],
-      drivers: ["home_branch_id=? OR id IN (SELECT driver_id FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE r.source_branch_id=? OR r.target_branch_id=?)", [branch,branch,branch]],
+      profiles: ["id IN (SELECT user_id FROM drivers WHERE home_branch_id=?) OR id IN (SELECT user_id FROM branch_manager_members WHERE branch_id=? AND is_active=1) OR id=?", [branch,branch,user.id]],
+      drivers: ["home_branch_id=? OR id IN (SELECT driver_id FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE (r.source_branch_id=? OR r.target_branch_id=?) AND i.status IN ('invited','accepted','assigned'))", [branch,branch,branch]],
       branches: ["id=? OR id IN (SELECT CASE WHEN source_branch_id=? THEN target_branch_id ELSE source_branch_id END FROM branch_support_requests WHERE source_branch_id=? OR target_branch_id=?)", [branch,branch,branch,branch,branch]],
-      vehicles: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=?)", [branch]],
-      shifts: ["branch_id=?", [branch]],
-      customers: ["id IN (SELECT o.customer_id FROM orders o WHERE o.serving_branch_id=?)", [branch]],
-      orders: ["serving_branch_id=?", [branch]],
+      vehicles: ["driver_id IN (SELECT id FROM drivers WHERE home_branch_id=? OR id IN (SELECT i.driver_id FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE r.source_branch_id=? OR r.target_branch_id=?))", [branch,branch,branch]],
+      shifts: ["branch_id=? OR branch_id IN (SELECT target_branch_id FROM branch_support_requests WHERE source_branch_id=? AND status IN ('pending','approved'))", [branch,branch]],
+      customers: ["id IN (SELECT o.customer_id FROM orders o WHERE o.serving_branch_id=? OR o.id IN (SELECT order_id FROM branch_support_requests WHERE target_branch_id=?))", [branch,branch]],
+      orders: ["serving_branch_id=? OR id IN (SELECT order_id FROM branch_support_requests WHERE target_branch_id=?)", [branch,branch]],
       assignments: ["dispatch_branch_id=?", [branch]],
       assignment_stops: ["assignment_id IN (SELECT id FROM assignments WHERE dispatch_branch_id=?)", [branch]],
       location_pings: ["branch_id=?", [branch]],
