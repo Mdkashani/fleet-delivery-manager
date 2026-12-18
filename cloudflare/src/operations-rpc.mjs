@@ -111,7 +111,9 @@ async function resolveOrderBranch(db,u,p){
  await requireManager(u);const oid=String(p.p_order_id||"");
  const o=await one(db,"SELECT o.id,c.lat,c.lng FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=?",oid);
  if(!o)fail("سفارش یا مشتری پیدا نشد.");if(o.lat==null||o.lng==null)fail("برای تعیین شعبه مسئول، مختصات مشتری الزامی است.");
- const bs=await all(db,"SELECT id,latitude,longitude FROM branches WHERE is_active=1 AND latitude IS NOT NULL AND longitude IS NOT NULL");
+ const incomplete=await one(db,"SELECT id FROM branches WHERE is_active=1 AND dispatch_enabled=1 AND (latitude IS NULL OR longitude IS NULL OR latitude NOT BETWEEN -90 AND 90 OR longitude NOT BETWEEN -180 AND 180) LIMIT 1");
+ if(incomplete)fail("مختصات یکی از شعب فعالِ اعزام کامل یا معتبر نیست.");
+ const bs=await all(db,"SELECT id,latitude,longitude FROM branches WHERE is_active=1 AND dispatch_enabled=1 AND latitude IS NOT NULL AND longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180");
  if(!bs.length)fail("مختصات شعب فعال تنظیم نشده است.");bs.sort((a,b)=>distanceMeters(o.lat,o.lng,a.latitude,a.longitude)-distanceMeters(o.lat,o.lng,b.latitude,b.longitude));
  if(!await canManageBranch(db,u,bs[0].id))fail("این سفارش به شعبه‌ای خارج از محدوده دسترسی شما تعلق دارد.");
  await run(db,"UPDATE orders SET serving_branch_id=? WHERE id=?",bs[0].id,oid);return bs[0].id;
