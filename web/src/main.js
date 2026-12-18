@@ -63,10 +63,9 @@ async function login() {
           <summary>راه‌اندازی مدیر کل اولیه</summary>
           <form id="bootstrap-form">
             <label>کلید یک‌بارمصرف راه‌اندازی<input name="secret" type="password" autocomplete="off" required></label>
-            <label>شناسه ورود<input name="username" type="text" required></label>
-            <label>شماره موبایل<input name="phone" type="tel"></label>
-            <label>نام مدیر<input name="display_name" type="text" required></label>
-            <label>رمز اولیه مدیر<input name="password" type="password" required></label>
+            <label>نام و نام خانوادگی مدیر<input name="display_name" type="text" autocomplete="name" required></label>
+            <label>شماره موبایل (اختیاری)<input name="phone" type="tel" inputmode="numeric"></label>
+            <p class="muted">شناسه ورود نام و نام خانوادگی است؛ رمز اولیه ثابت: 7710</p>
             <button type="submit">ایجاد مدیر کل</button>
             <small id="bootstrap-error" role="alert"></small>
           </form>
@@ -111,10 +110,8 @@ async function login() {
     const f = new FormData(e.target);
     const result = await db.auth.bootstrapManager({
       secret: f.get('secret'),
-      username: f.get('username'),
       phone: f.get('phone'),
-      display_name: f.get('display_name'),
-      password: f.get('password')
+      display_name: f.get('display_name')
     });
     if (result.error) {
       $('#bootstrap-error').textContent = result.error.message;
