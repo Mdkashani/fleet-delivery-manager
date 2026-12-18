@@ -20,16 +20,191 @@ Future<void> main() async { WidgetsFlutterBinding.ensureInitialized();const init
 class App extends StatelessWidget { const App({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'محمد ششم، پیک',debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xffc91f32),brightness:Brightness.light),useMaterial3:true,scaffoldBackgroundColor:const Color(0xfff7f7f7),appBarTheme:const AppBarTheme(backgroundColor:Color(0xff151515),foregroundColor:Colors.white,elevation:0,centerTitle:false),cardTheme:CardThemeData(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:12),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:const BorderSide(color:Color(0xffe4ebef)))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:const Color(0xfff8fbfb),border:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:Color(0xffdce5e8))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:Color(0xffdce5e8)))),filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(backgroundColor:const Color(0xffc91f32),foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(horizontal:18,vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))))),builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,child:child??const SizedBox.shrink()),home:const Gate()); }
 class Gate extends StatelessWidget { const Gate({super.key}); @override Widget build(BuildContext c)=>ValueListenableBuilder<bool>(valueListenable:PeykAuth.signedIn,builder:(c,signedIn,_)=>signedIn?const Home():const Login()); }
 String normalizeIranianPhone(String raw) {
-  var value=raw.replaceAll(RegExp(r'[\s\-()]'),'');
-  if(value.startsWith('0098')) value='+98${value.substring(4)}';
-  else if(value.startsWith('098')) value='+98${value.substring(3)}';
-  else if(value.startsWith('98')) value='+${value}';
-  else if(value.startsWith('0')) value='+98${value.substring(1)}';
-  else if(!value.startsWith('+')) value='+${value}';
+  var value=raw
+      .replaceAllMapped(RegExp(r'[۰-۹]'), (match) => String.fromCharCode(match[0].codeUnitAt(0)-1776))
+      .replaceAllMapped(RegExp(r'[٠-٩]'), (match) => String.fromCharCode(match[0].codeUnitAt(0)-1632))
+      .replaceAll(RegExp(r'[\s\-()]'), '');
+  if(value.startsWith('0098')) value='+98'+value.substring(4);
+  else if(value.startsWith('098')) value='+98'+value.substring(3);
+  else if(value.startsWith('98')) value='+'+value;
+  else if(value.startsWith('0')) value='+98'+value.substring(1);
+  else if(!value.startsWith('+')) value='+'+value;
   return value;
 }
-class Login extends StatefulWidget { const Login({super.key}); @override State<Login> createState()=>_LoginState(); }
-class _LoginState extends State<Login>{final phone=TextEditingController(),p=TextEditingController();String err='';bool busy=false;Future<void> go()async{setState(()=>busy=true);try{final number=normalizeIranianPhone(phone.text.trim());await db.auth.signInWithPassword(phone:number,password:p.text);}catch(x){setState(()=>err=x.toString());}finally{if(mounted)setState(()=>busy=false);}}@override Widget build(BuildContext c)=>Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:88,height:88,decoration:BoxDecoration(color:const Color(0xff132b3a),borderRadius:BorderRadius.circular(26),boxShadow:const [BoxShadow(color:Color(0x22078b83),blurRadius:18,offset:Offset(0,7))]),clipBehavior:Clip.antiAlias,child:SvgPicture.asset('assets/fleet-mark.svg',fit:BoxFit.cover)),const SizedBox(height:14),const Text('محمد ششم، پیک',style:TextStyle(fontSize:24)),const SizedBox(height:8),const Text('ورود با شماره موبایل',style:TextStyle(color:Colors.black54)),TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'شماره موبایل',hintText:'0912xxxxxxx')),TextField(controller:p,obscureText:true,decoration:const InputDecoration(labelText:'رمز عبور')),if(err.isNotEmpty)Text(err,style:const TextStyle(color:Colors.red)),const SizedBox(height:8),FilledButton(onPressed:busy?null:go,child:Text(busy?'در حال ورود':'ورود'))])))));}
+class Login extends StatefulWidget {
+  const Login({super.key});
+  @override State<Login> createState()=>_LoginState();
+}
+class _LoginState extends State<Login> {
+  final phone=TextEditingController(), password=TextEditingController();
+  final formKey=GlobalKey<FormState>();
+  bool busy=false, obscure=true;
+  String err='';
+  @override void dispose(){phone.dispose();password.dispose();super.dispose();}
+  Future<void> go() async {
+    if(!(formKey.currentState?.validate()??false))return;
+    FocusScope.of(context).unfocus();
+    setState(() { busy=true; err=''; });
+    try {
+      final number=normalizeIranianPhone(phone.text.trim());
+      await db.auth.signInWithPassword(phone:number,password:password.text);
+    } catch(x) {
+      if(mounted)setState(()=>err=x.toString().replaceFirst('Exception: ',''));
+    } finally {
+      if(mounted)setState(()=>busy=false);
+    }
+  }
+  @override Widget build(BuildContext context) {
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,end: Alignment.bottomLeft,
+            colors:[Color(0xfff0f3f5),Color(0xfffafafa),Color(0xfff4eeee)],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(builder:(context,constraints)=>SingleChildScrollView(
+            padding:const EdgeInsets.symmetric(horizontal:20,vertical:32),
+            child: ConstrainedBox(
+              constraints:BoxConstraints(minHeight:constraints.maxHeight-64),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints:const BoxConstraints(maxWidth:440),
+                  child: Card(
+                    clipBehavior:Clip.antiAlias,
+                    elevation:10,
+                    shadowColor:const Color(0x180d1b2a),
+                    shape:RoundedRectangleBorder(
+                      borderRadius:BorderRadius.circular(26),
+                      side:const BorderSide(color:Color(0xffe6e9eb)),
+                    ),
+                    child:Padding(
+                      padding:const EdgeInsets.fromLTRB(26,30,26,24),
+                      child:Form(
+                        key:formKey,
+                        child:Column(
+                          mainAxisSize:MainAxisSize.min,
+                          crossAxisAlignment:CrossAxisAlignment.stretch,
+                          children:[
+                            Center(
+                              child:Container(
+                                width:86,height:86,
+                                padding:const EdgeInsets.all(7),
+                                decoration:BoxDecoration(
+                                  color:const Color(0xff132b3a),
+                                  borderRadius:BorderRadius.circular(24),
+                                  boxShadow:const [BoxShadow(color:Color(0x22078b83),blurRadius:20,offset:Offset(0,8))],
+                                ),
+                                child:SvgPicture.asset('assets/fleet-mark.svg',fit:BoxFit.contain),
+                              ),
+                            ),
+                            const SizedBox(height:20),
+                            const Text('محمد ششم، پیک',textAlign:TextAlign.center,
+                              style:TextStyle(fontSize:25,fontWeight:FontWeight.w800,color:Color(0xff17232d))),
+                            const SizedBox(height:7),
+                            const Text('ورود به حساب کاربری پیک',textAlign:TextAlign.center,
+                              style:TextStyle(fontSize:14,color:Color(0xff697780))),
+                            const SizedBox(height:28),
+                            const Text('شماره موبایل',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700)),
+                            const SizedBox(height:8),
+                            TextFormField(
+                              controller:phone,
+                              keyboardType:TextInputType.phone,
+                              textDirection:TextDirection.ltr,
+                              textAlign:TextAlign.left,
+                              textInputAction:TextInputAction.next,
+                              autofillHints:const [AutofillHints.username,AutofillHints.telephoneNumber],
+                              decoration:InputDecoration(
+                                hintText:'0912 345 6789',
+                                prefixIcon:const Icon(Icons.phone_android_rounded),
+                                filled:true,fillColor:const Color(0xfff7f9fa),
+                                contentPadding:const EdgeInsets.symmetric(horizontal:15,vertical:16),
+                                border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xffdce3e7))),
+                                enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xffdce3e7))),
+                              ),
+                              validator:(value){
+                                final normalized=normalizeIranianPhone(value??'');
+                                return RegExp(r'^\+989\d{9}$').hasMatch(normalized)?null:'شماره موبایل معتبر وارد کنید.';
+                              },
+                            ),
+                            const SizedBox(height:18),
+                            const Text('رمز عبور',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700)),
+                            const SizedBox(height:8),
+                            TextFormField(
+                              controller:password,
+                              obscureText:obscure,
+                              textDirection:TextDirection.ltr,
+                              textInputAction:TextInputAction.done,
+                              autofillHints:const [AutofillHints.password],
+                              onFieldSubmitted:(_){if(!busy)go();},
+                              decoration:InputDecoration(
+                                hintText:'رمز عبور خود را وارد کنید',
+                                prefixIcon:const Icon(Icons.lock_outline_rounded),
+                                suffixIcon:IconButton(
+                                  tooltip:obscure?'نمایش رمز عبور':'پنهان‌کردن رمز عبور',
+                                  onPressed:()=>setState(()=>obscure=!obscure),
+                                  icon:Icon(obscure?Icons.visibility_outlined:Icons.visibility_off_outlined),
+                                ),
+                                filled:true,fillColor:const Color(0xfff7f9fa),
+                                contentPadding:const EdgeInsets.symmetric(horizontal:15,vertical:16),
+                                border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xffdce3e7))),
+                                enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xffdce3e7))),
+                              ),
+                              validator:(value)=>(value==null||value.isEmpty)?'رمز عبور را وارد کنید.':null,
+                            ),
+                            if(err.isNotEmpty)...[
+                              const SizedBox(height:14),
+                              Container(
+                                padding:const EdgeInsets.all(12),
+                                decoration:BoxDecoration(color:const Color(0xffffeeee),borderRadius:BorderRadius.circular(11),border:Border.all(color:const Color(0xffffd4d4))),
+                                child:Row(children:[
+                                  const Icon(Icons.error_outline,color:Color(0xffb42332),size:19),
+                                  const SizedBox(width:8),
+                                  Expanded(child:Text(err,style:const TextStyle(color:Color(0xffa51e2d),fontSize:12))),
+                                ]),
+                              ),
+                            ],
+                            const SizedBox(height:22),
+                            SizedBox(
+                              height:52,
+                              child:FilledButton(
+                                onPressed:busy?null:go,
+                                child:busy
+                                  ?const SizedBox(width:21,height:21,child:CircularProgressIndicator(strokeWidth:2.2,color:Colors.white))
+                                  :const Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+                                      Text('ورود به سامانه',style:TextStyle(fontSize:15,fontWeight:FontWeight.w700)),
+                                      SizedBox(width:9),Icon(Icons.arrow_back_rounded,size:19),
+                                    ]),
+                              ),
+                            ),
+                            const SizedBox(height:18),
+                            Container(
+                              padding:const EdgeInsets.all(12),
+                              decoration:BoxDecoration(color:const Color(0xfff2f5f6),borderRadius:BorderRadius.circular(12)),
+                              child:const Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                Icon(Icons.info_outline_rounded,size:18,color:Color(0xff526773)),
+                                SizedBox(width:8),
+                                Expanded(child:Text('برای دریافت شناسه ورود و رمز اولیه، با مسئول شعبه خود هماهنگ کنید.',style:TextStyle(fontSize:11,height:1.8,color:Color(0xff52616a)))),
+                              ]),
+                            ),
+                            const SizedBox(height:18),
+                            const Text('PEYK  ·  MOHAMMAD SHISHAM',textAlign:TextAlign.center,
+                              style:TextStyle(fontSize:9,letterSpacing:1.5,fontWeight:FontWeight.w700,color:Color(0xff9aa4aa))),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )),
+        ),
+      ),
+    );
+  }
+}
 String vehicleName(dynamic type)=>({'motorcycle':'موتور','pickup':'وانت','van':'ون','other':'سایر'})[type]??'تعیین‌نشده';
 class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_HomeState();}
 class _HomeState extends State<Home>{int tab=0;Map<String,dynamic>? driver,activeShift;List<Map<String,dynamic>> jobs=[];List<Map<String,dynamic>> vehicles=[];List<Map<String,dynamic>> branches=[];List<Map<String,dynamic>> supportInvites=[];List<Map<String,dynamic>> earningsHistory=[];List<Map<String,dynamic>> settlements=[];List<Map<String,dynamic>> shoppingMissions=[];List<Map<String,dynamic>> ledgerEntries=[];Map<String,dynamic>? latestGps;Map<String,dynamic>? earnings;String? selectedVehicleId,selectedBranchId;bool shift=false,loading=true,alertsBound=false;String msg='';Timer? gpsRefreshTimer;Timer? missionPollTimer;@override void initState(){super.initState();load();gpsRefreshTimer=Timer.periodic(const Duration(seconds:30),(_)=>refreshGpsStatus());}@override void dispose(){gpsRefreshTimer?.cancel();missionPollTimer?.cancel();super.dispose();}Future<void> refreshGpsStatus()async{if(!mounted||driver==null)return;try{final rows=await db.from('location_pings').select('recorded_at,received_at,lat,lng,accuracy_m').eq('driver_id',driver!['id']).order('received_at',ascending:false).limit(1);if(!mounted)return;setState(()=>latestGps=rows.isEmpty?null:Map<String,dynamic>.from(rows.first));}catch(_){}}Future<Position> gps()async{if(!await Geolocator.isLocationServiceEnabled())throw Exception('GPS خاموش است');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('مجوز GPS لازم است');return Geolocator.getCurrentPosition();}
