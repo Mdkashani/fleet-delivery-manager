@@ -455,7 +455,12 @@ async function newAssignment() {
   if(!orders.length){notice('سفارش آماده‌ای برای تخصیص در '+selectedBranch.name+' وجود ندارد.',true);return;}
   const acceptedSupport=state.supportInvites.filter(i=>i.status==='accepted').map(i=>({invite:i,request:state.supportRequests.find(r=>r.id===i.request_id)})).filter(x=>x.request&&x.request.source_branch_id===dispatchBranch&&orders.some(o=>o.id===x.request.order_id));
   const supportDriverIds=new Set(acceptedSupport.map(x=>x.invite.driver_id));
-  const drivers=state.drivers.filter(d=>d.is_active&&(d.home_branch_id===dispatchBranch||supportDriverIds.has(d.id))&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===d.home_branch_id)).sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
+  const candidateResult=await db.rpc('manager_dispatch_candidates',{p_order_id:orders[0].id});
+  if(candidateResult.error){notice('فهرست پیک‌های واجد شرایط دریافت نشد: '+candidateResult.error.message,true);return;}
+  const candidateIds=new Set((candidateResult.data||[]).map(x=>x.driver_id));
+  const homeDrivers=state.drivers.filter(d=>candidateIds.has(d.id));
+  const supportDrivers=state.drivers.filter(d=>supportDriverIds.has(d.id)&&d.is_active&&['present','available'].includes(d.operational_status)&&state.shifts.some(s=>s.driver_id===d.id&&s.branch_id===d.home_branch_id&&s.status==='active'));
+  const drivers=[...new Map([...homeDrivers,...supportDrivers].map(d=>[d.id,d])).values()].sort((a,b)=>(a.dispatch_rank??100)-(b.dispatch_rank??100)||new Date(a.last_dispatch_at||0)-new Date(b.last_dispatch_at||0));
   if(!drivers.length){notice('در شعبه مسئول، پیک حاضر و آزاد وجود ندارد. برای کمک بین‌شعبه‌ای باید درخواست پشتیبانی ثبت و تأیید مدیر شعبه مقصد دریافت شود.',true);return;}
   const driverOptions=drivers.map(d=>[d.id,d.full_name+' — '+(d.phone||'بدون تماس')+(d.home_branch_id===dispatchBranch?' · پیک شعبه مسئول':' · نیروی کمکی تأییدشده')+' · اولویت '+(d.dispatch_rank??100)]);
   const orderFields=orders.map(o=>'<label class="check-row"><input type="checkbox" name="orders" value="'+o.id+'"><span>'+esc(o.order_number)+' | '+esc(o.customers?.full_name||'مشتری')+' | '+num(o.package_count)+' بسته</span></label>').join('');
