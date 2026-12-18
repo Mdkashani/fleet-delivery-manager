@@ -39,16 +39,18 @@ async function createCourierAccount(db,u,p){
  if(!branch)fail("شعبه انتخاب‌شده فعال نیست.");
  const duplicate=await one(db,"SELECT id FROM users WHERE phone=? OR lower(username)=lower(?) LIMIT 1",phone,phone);
  if(duplicate)fail("برای این شماره موبایل قبلاً حساب ساخته شده است.");
- const driverDuplicate=await one(db,"SELECT id FROM drivers WHERE phone=? LIMIT 1",phone);
- if(driverDuplicate)fail("برای این شماره موبایل پرونده پیک وجود دارد.");
+ const driverDuplicate=await one(db,"SELECT id,user_id FROM drivers WHERE phone=? LIMIT 1",phone);
+ if(driverDuplicate?.user_id)fail("برای این شماره موبایل حساب پیک قبلاً ساخته شده است.");
  const userId=id(),driverId=id(),timestamp=nowIso();
  const hashed=await hashInitialPassword(phone);
  await batch(db,[
   ["INSERT INTO users (id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'courier','branch',?,1,?,?)",userId,phone,fullName,phone,hashed.password_hash,hashed.password_salt,hashed.password_iterations,branchId,timestamp,timestamp],
-  ["INSERT INTO drivers (id,user_id,full_name,phone,employee_code,home_branch_id,is_active,operational_status,created_at) VALUES (?,?,?,?,?,?,1,'offline',?)",driverId,userId,fullName,phone,employeeCode,branchId,timestamp]
+  driverDuplicate
+   ? ["UPDATE drivers SET user_id=?,full_name=?,phone=?,employee_code=COALESCE(?,employee_code),home_branch_id=?,is_active=1 WHERE id=? AND user_id IS NULL",userId,fullName,phone,employeeCode,branchId,driverDuplicate.id]
+   : ["INSERT INTO drivers (id,user_id,full_name,phone,employee_code,home_branch_id,is_active,operational_status,created_at) VALUES (?,?,?,?,?,?,1,'offline',?)",driverId,userId,fullName,phone,employeeCode,branchId,timestamp]
  ]);
  await audit(db,u,driverId,null,"courier_account_created",{username:phone,branch_id:branchId});
- return {driver_id:driverId,user_id:userId,username:phone,initial_password:phone,branch_id:branchId,display_name:fullName,credential_delivery:"show_once"};
+ return {driver_id:driverDuplicate?.id||driverId,user_id:userId,username:phone,initial_password:phone,branch_id:branchId,display_name:fullName,credential_delivery:"show_once"};
 }
 async function requireCourier(u){if(!u||u.role!=="courier"||!u.driver_id)fail("این عملیات فقط برای حساب فعال پیک مجاز است.");}
 async function driverRow(db,u){await requireCourier(u);const d=await one(db,"SELECT * FROM drivers WHERE id=? AND user_id=? AND is_active=1 LIMIT 1",u.driver_id,u.id);if(!d)fail("پرونده فعال پیک پیدا نشد.");return d;}
