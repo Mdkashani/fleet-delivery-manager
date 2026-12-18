@@ -32,13 +32,33 @@ const notice = (message, bad = false) => {
   window.clearTimeout(notice.timer);
   notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
 };
-function login() {
-  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>شناسه ورود یا شماره موبایل<input name="username" type="text" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form></main>';
+async function login() {
+  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>شناسه ورود یا شماره موبایل<input name="username" type="text" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form><details id="bootstrap-box" hidden><summary>راه‌اندازی مدیر کل اولیه</summary><form id="bootstrap-form"><label>کلید یک‌بارمصرف راه‌اندازی<input name="secret" type="password" autocomplete="off" required></label><label>شناسه ورود<input name="username" type="text" required></label><label>شماره موبایل<input name="phone" type="tel"></label><label>نام مدیر<input name="display_name" type="text" required></label><label>رمز جدید مدیر (حداقل ۱۲ نویسه)<input name="password" type="password" minlength="12" required></label><button>ایجاد مدیر کل</button><small id="bootstrap-error" role="alert"></small></form></details></main>';
+  const status = await db.auth.getBootstrapStatus();
+  if (status.data?.available) $('#bootstrap-box').hidden = false;
   $('#login').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const r = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
-    if (r.error) $('#err').textContent = r.error.message; else start();
+    const result = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
+    if (result.error) $('#err').textContent = result.error.message; else start();
+  };
+  $('#bootstrap-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const result = await db.auth.bootstrapManager({
+      secret: f.get('secret'),
+      username: f.get('username'),
+      phone: f.get('phone'),
+      display_name: f.get('display_name'),
+      password: f.get('password')
+    });
+    if (result.error) {
+      $('#bootstrap-error').textContent = result.error.message;
+    } else {
+      $('#bootstrap-error').textContent = 'مدیر کل ایجاد شد. اکنون با شناسه و رمز جدید وارد شوید.';
+      $('#bootstrap-box').open = false;
+      $('#bootstrap-form').reset();
+    }
   };
 }
 function shell() {
