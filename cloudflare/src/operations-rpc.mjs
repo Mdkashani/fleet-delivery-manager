@@ -15,7 +15,10 @@ async function canManageBranch(db,u,b){
 async function requireManager(u){if(!isManager(u))fail("فقط مدیر مجاز به اجرای این عملیات است.");}
 
 function normalizeIranMobile(value){
- const digits=String(value||"").replace(/\D/g,"");
+ const normalized=String(value||"")
+  .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776))
+  .replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632));
+ const digits=normalized.replace(/\D/g,"");
  const local=digits.startsWith("98")?"0"+digits.slice(2):digits.startsWith("0")?digits:"0"+digits;
  if(!/^09\d{9}$/.test(local))fail("شماره موبایل باید به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد شود.");
  return local;
