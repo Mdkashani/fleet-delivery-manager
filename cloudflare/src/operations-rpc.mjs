@@ -195,14 +195,14 @@ async function inviteSupportDrivers(db,u,p){
  if(!await canManageBranch(db,u,r.source_branch_id))fail("فقط مدیر شعبه درخواست‌دهنده می‌تواند پیک دعوت کند.");if(!ids.length)fail("حداقل یک پیک برای دعوت انتخاب کنید.");
  const n=await one(db,"SELECT COUNT(*) AS n FROM branch_support_request_drivers WHERE request_id=? AND status IN ('invited','accepted','assigned')",rid);
  if(Number(n?.n||0)+ids.length>r.requested_driver_count)fail("تعداد دعوت‌ها از ظرفیت درخواست بیشتر می‌شود.");
- const statements=[];for(const did of ids){const d=await one(db,"SELECT id FROM drivers WHERE id=? AND home_branch_id=? AND is_active=1 AND operational_status IN ('present','available')",did,r.target_branch_id);const s=await one(db,"SELECT id FROM shifts WHERE driver_id=? AND branch_id=? AND status='active'",did,r.target_branch_id);if(!d||!s)fail("همه پیک‌های دعوت‌شده باید فعال و در شیفت شعبه مقصد باشند.");statements.push(["INSERT INTO branch_support_request_drivers (id,request_id,driver_id,status,invited_at) VALUES (?,?,?,'invited',?)",id(),rid,did,nowIso()]);}
+ const statements=[];for(const did of ids){const d=await one(db,"SELECT id FROM drivers WHERE id=? AND home_branch_id=? AND is_active=1 AND operational_status IN ('present','available')",did,r.target_branch_id);const s=await one(db,"SELECT id FROM shifts WHERE driver_id=? AND branch_id=? AND status='active'",did,r.target_branch_id);if(!d||!s)fail("همه پیک‌های دعوت‌شده باید فعال و در شیفت شعبه مقصد باشند.");statements.push(["INSERT INTO branch_support_request_drivers (id,request_id,driver_id,status,invited_at,responded_at,response_reason) VALUES (?,?,?,'accepted',?,?,?)",id(),rid,did,nowIso(),nowIso(),"manager_assigned_mandatory"]);}
  await batch(db,statements);return ids.length;
 }
 async function cancelSupportInvitation(db,u,p){
  await requireManager(u);const iid=String(p.p_invitation_id||""),reason=String(p.p_reason||"").trim();if(!reason)fail("ثبت علت لغو دعوت الزامی است.");
- const i=await one(db,"SELECT i.id,i.status,r.source_branch_id FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE i.id=?",iid);
- if(!i)fail("دعوت همکاری پیدا نشد.");if(!await canManageBranch(db,u,i.source_branch_id))fail("فقط مدیر شعبه درخواست‌دهنده می‌تواند دعوت را لغو کند.");
- if(!["invited","accepted"].includes(i.status))fail("این دعوت دیگر قابل لغو نیست.");await run(db,"UPDATE branch_support_request_drivers SET status='cancelled',response_reason=? WHERE id=?",reason,iid);return null;
+ const i=await one(db,"SELECT i.id,i.status,d.home_branch_id FROM branch_support_request_drivers i JOIN drivers d ON d.id=i.driver_id WHERE i.id=?",iid);
+ if(!i)fail("دعوت همکاری پیدا نشد.");if(!await canManageBranch(db,u,i.home_branch_id))fail("فقط مدیر شعبه اصلی پیک می‌تواند دعوت را لغو کند.");
+ if(i.status!=="accepted")fail("این دعوت دیگر قابل لغو نیست.");await run(db,"UPDATE branch_support_request_drivers SET status='cancelled',response_reason=? WHERE id=?",reason,iid);return null;
 }
 async function respondBranchSupport(db,u,p){
  const d=await driverRow(db,u),iid=String(p.p_invitation_id||""),accept=p.p_accept===true,reason=String(p.p_reason||"").trim();
@@ -231,7 +231,6 @@ export async function executeRpc(env,user,name,p={}){
  case "driver_start_return":return startReturn(db,user,p);
  case "driver_finish_assignment":return finishAssignment(db,user,p);
  case "driver_request_vehicle_change":return requestVehicleChange(db,user,p);
- case "driver_respond_branch_support":return respondBranchSupport(db,user,p);
  case "manager_resolve_order_branch":return resolveOrderBranch(db,user,p);
  case "manager_create_manual_assignment":return createManualAssignment(db,user,p);
  case "manager_cancel_offered_assignment":return cancelOfferedAssignment(db,user,p);
