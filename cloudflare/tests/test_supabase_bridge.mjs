@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifySupabaseSession, isGlobalManager, resolveActiveCourierShift } from '../src/supabase-bridge.mjs';
+import { verifySupabaseSession, isGlobalManager, resolveActiveCourierShift, resolveActiveShiftsForManager } from '../src/supabase-bridge.mjs';
 
 const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public-key' };
 const request = token => new Request('https://worker.test/locations/ping', { headers: { Authorization: 'Bearer ' + token } });
@@ -53,4 +53,25 @@ test('rejects a shift belonging to another driver, but allows an authorized cros
     return response([{ id: 'shift-support', driver_id: 'driver-1', branch_id: 'branch-2', status: 'active' }]);
   });
   assert.equal(crossBranch.shift.branch_id, 'branch-2');
+});
+
+test('manager active-shift lookup is scoped and returns only active shifts', async () => {
+  const session = {token:'manager-token',user:{app_metadata:{role:'manager',access_scope:'global'}},cfg:{base:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY}};
+  let requested;
+  const rows = await resolveActiveShiftsForManager(session,'branch-2',async url=>{
+    requested=url;
+    return response([
+      {id:'s1',driver_id:'d1',branch_id:'branch-2',status:'active'},
+      {id:'s2',driver_id:'d2',branch_id:'branch-1',status:'ended'},
+      {id:'s3',driver_id:'d3',branch_id:'branch-2',status:'active'}
+    ]);
+  });
+  assert.match(requested,/branch_id=eq.branch-2/);
+  assert.equal(rows.length,2);
+  assert.equal(rows.every(row=>row.status==='active'&&row.branch_id==='branch-2'),true);
+});
+
+test('manager active-shift lookup fails closed when Supabase is unavailable', async () => {
+  const session = {token:'manager-token',user:{app_metadata:{role:'manager',access_scope:'global'}},cfg:{base:env.SUPABASE_URL,key:env.SUPABASE_PUBLISHABLE_KEY}};
+  assert.equal(await resolveActiveShiftsForManager(session,null,async()=>response({},503)),null);
 });
