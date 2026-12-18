@@ -659,13 +659,33 @@ function newCourierAccount(){
  };
 }
 function newBranchManager() {
-  if(!state.profiles.length){notice('ابتدا برای مدیر شعبه حساب کاربری بسازید و نقش آن را manager قرار دهید.',true);return;}
-  formModal('تعیین مدیر شعبه',selectField('شعبه','branch_id',state.branches.map(b=>[b.id,b.name]))+selectField('حساب مدیر','user_id',state.profiles.map(p=>[p.id,p.full_name+' — '+(p.phone||'بدون تماس')])),
-    async f=>{
-      const user=(await db.auth.getUser()).data.user;
-      const {error}=await db.from('branch_manager_members').upsert({branch_id:f.get('branch_id'),user_id:f.get('user_id'),is_active:true,assigned_by:user.id},{onConflict:'branch_id,user_id'});
-      if(error)throw error;
-    });
+ const branches=state.branches.filter(b=>b.is_active);
+ const fields=field('نام و نام خانوادگی مسئول','full_name','','text',true,'maxlength="100"')+
+  selectField('شعبه مسئول','branch_id',branches.map(b=>[b.id,b.name]));
+ modal('ایجاد حساب مسئول شعبه','<form id="branch-manager-form" class="edit-form">'+
+  '<p class="muted">شناسه ورود نام و نام خانوادگی مسئول است. رمز اولیه ثابت: 1077</p>'+
+  fields+'<div class="form-actions"><button type="submit" class="primary">ایجاد حساب مسئول</button></div><small id="branch-manager-error" role="alert"></small></form>');
+ $('#branch-manager-form').onsubmit=async e=>{
+  e.preventDefault();const form=e.currentTarget,submit=form.querySelector('button[type="submit"]'),data=new FormData(form);
+  submit.disabled=true;submit.textContent='در حال ایجاد حساب…';$('#branch-manager-error').textContent='';
+  try{
+   const {data:created,error}=await db.rpc('manager_create_branch_manager',{
+    full_name:String(data.get('full_name')||'').trim(),branch_id:data.get('branch_id')
+   });
+   if(error)throw error;
+   if(!created?.username||!created?.initial_password)throw Error('حساب ایجاد شد اما مشخصات ورود از سرور دریافت نشد.');
+   await refresh();
+   const panel=document.querySelector('#modal .modal');
+   panel.innerHTML='<header><h2>حساب مسئول شعبه ساخته شد</h2><button type="button" data-close>بستن</button></header>'+
+    '<div class="credential-result"><p><b>'+esc(created.display_name)+'</b> به شعبه متصل شد.</p>'+
+    '<p class="credential-warning">این مشخصات را به مسئول تحویل دهید. رمز اولیه برای مسئولان ثابت است.</p>'+
+    '<label>شناسه ورود</label><div class="credential-value"><code>'+esc(created.username)+'</code><button type="button" data-copy="'+esc(created.username)+'">کپی</button></div>'+
+    '<label>رمز اولیه</label><div class="credential-value"><code>'+esc(created.initial_password)+'</code><button type="button" data-copy="'+esc(created.initial_password)+'">کپی</button></div>'+
+    '<button type="button" class="primary credential-done" data-close>متوجه شدم</button></div>';
+   panel.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#modal')?.remove());
+   panel.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='کپی شد';}catch{b.textContent='کپی خودکار ممکن نیست';}});
+  }catch(error){$('#branch-manager-error').textContent=error?.message||'ایجاد حساب انجام نشد.';submit.disabled=false;submit.textContent='ایجاد حساب مسئول';}
+ };
 }
 async function toggleBranchDispatch(branchId,active) {
   const {error}=await db.from('branches').update({dispatch_enabled:active}).eq('id',branchId);
