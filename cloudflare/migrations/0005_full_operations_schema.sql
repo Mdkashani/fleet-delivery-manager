@@ -1,5 +1,5 @@
 -- Full operational schema for the Cloudflare-only Peyk backend.
--- Additive migration: legacy prototype tables are retained; the temporary Supabase
+-- Additive migration: legacy prototype tables are retained; the temporary external
 -- GPS bridge is renamed to a neutral archive after any compatible rows are copied.
 ALTER TABLE branches ADD COLUMN code TEXT;
 ALTER TABLE branches ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 180 CHECK (radius_m BETWEEN 10 AND 5000);
