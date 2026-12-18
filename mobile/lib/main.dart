@@ -333,7 +333,12 @@ void trackingEntry(ServiceInstance svc) async {
 
       final pending = prefs.getStringList('gps_queue') ?? <String>[];
       final remaining = <String>[];
-      for (final raw in pending) {
+      for (var index = 0; index < pending.length; index++) {
+        if (index >= 50) {
+          remaining.addAll(pending.skip(index));
+          break;
+        }
+        final raw = pending[index];
         try {
           final ping = jsonDecode(raw) as Map<String, dynamic>;
           final request = await client.postUrl(Uri.parse('$cloudflareApiUrl/locations/ping')).timeout(const Duration(seconds: 10));
@@ -344,10 +349,12 @@ void trackingEntry(ServiceInstance svc) async {
           final responseBody = await utf8.decoder.bind(response).join();
           final payload = jsonDecode(responseBody);
           if (response.statusCode != 200 || payload is! Map || payload['ok'] != true) {
-            remaining.add(raw);
+            remaining.addAll(pending.skip(index));
+            break;
           }
         } catch (_) {
-          remaining.add(raw);
+          remaining.addAll(pending.skip(index));
+          break;
         }
       }
       await prefs.setStringList('gps_queue', remaining);
