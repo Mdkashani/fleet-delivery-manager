@@ -37,6 +37,14 @@ jobs:
             const response = await fetch(base + path);
             if (response.status !== 401) throw new Error(path + ' must reject unauthenticated requests; got ' + response.status);
           }
+          for (const path of ['/db/query', '/db/mutate', '/rpc']) {
+            const response = await fetch(base + path, {
+              method:'POST',
+              headers:{'content-type':'application/json'},
+              body:JSON.stringify({table:'drivers',select:'id',name:'driver_start_shift',params:{}})
+            });
+            if (response.status !== 401) throw new Error(path + ' must reject unauthenticated requests; got ' + response.status);
+          }
           const ping = await fetch(base + '/locations/ping', {
             method: 'POST',
             headers: {'content-type': 'application/json'},
