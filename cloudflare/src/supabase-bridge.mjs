@@ -4,7 +4,7 @@ function bearer(request) {
 }
 
 function config(env) {
-  const base = String(env.SUPABASE_URL || '').replace(/\\/+$/, '');
+  const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
   const key = String(env.SUPABASE_PUBLISHABLE_KEY || '');
   return base && key ? { base, key } : null;
 }
