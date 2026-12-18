@@ -70,9 +70,14 @@ export default {
         const attemptKey = await sha256(ip), now = new Date(), nowIso = now.toISOString();
         const attempt = await env.DB.prepare("SELECT window_started_at, attempts, blocked_until FROM login_attempts WHERE attempt_key=?").bind(attemptKey).first();
         if (attempt?.blocked_until && Date.parse(attempt.blocked_until) > now.getTime()) return json({error:"تلاش‌های ورود بیش از حد بوده است. ۱۵ دقیقه دیگر دوباره امتحان کنید."},429);
+        const digits = username.replace(/\D/g,"");
+        const localPhone = digits ? (digits.startsWith("98") ? "0"+digits.slice(2) : digits.startsWith("0") ? digits : "0"+digits) : "";
+        const internationalPhone = digits ? (digits.startsWith("98") ? "+"+digits : "+98"+(digits.startsWith("0") ? digits.slice(1) : digits)) : "";
+        const candidates = [...new Set([username,localPhone,internationalPhone].filter(Boolean))];
+        const placeholders = candidates.map(()=>"?").join(",");
         const user = await env.DB.prepare(
-          "SELECT id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active FROM users WHERE username=? COLLATE NOCASE OR phone=? LIMIT 1"
-        ).bind(username,username).first();
+          "SELECT id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active FROM users WHERE lower(username) IN ("+placeholders+") OR phone IN ("+placeholders+") LIMIT 1"
+        ).bind(...candidates.map(x=>x.toLowerCase()),...candidates).first();
         const valid = !!user && user.is_active === 1 && await verifyPassword(password,user);
         if (!valid) {
           const within = attempt && now.getTime() - Date.parse(attempt.window_started_at) < 900000;
