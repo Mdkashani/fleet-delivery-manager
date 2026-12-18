@@ -20,6 +20,29 @@ jobs:
       - name: Check Worker JavaScript syntax
         working-directory: cloudflare
         run: node --check src/worker.mjs
+      - name: Smoke test deployed staging Worker
+        working-directory: cloudflare
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://peyk-api-staging.mostafa-d-kashani.workers.dev';
+          const health = await fetch(base + '/health');
+          if (!health.ok) throw new Error('Worker health check failed: ' + health.status);
+          const healthBody = await health.json();
+          if (healthBody.ok !== true) throw new Error('Worker health payload is not healthy');
+          for (const path of ['/locations/latest', '/locations/history']) {
+            const response = await fetch(base + path);
+            if (response.status !== 401) throw new Error(path + ' must reject unauthenticated requests; got ' + response.status);
+          }
+          const ping = await fetch(base + '/locations/ping', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({client_ping_id:'ci-unauthenticated',shift_id:'none',lat:35,lng:51,accuracy_m:5,recorded_at:new Date().toISOString()})
+          });
+          if (ping.status !== 401) throw new Error('GPS ingest must reject unauthenticated requests; got ' + ping.status);
+          const options = await fetch(base + '/locations/ping', {method:'OPTIONS'});
+          if (options.status !== 204) throw new Error('CORS preflight failed: ' + options.status);
+          console.log('Staging Worker health, auth gates and CORS preflight passed.');
+          NODE
       - name: Test mission state machine
         working-directory: cloudflare
         run: npm test
