@@ -23,12 +23,13 @@
 
 ## شواهد
 - Cloudflare Worker: `peyk-api-staging`
-- Deployment ID: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`
+- Deployment ID فعلی: `ee3b29b09aff4d368fca61015608ed27` (نسخه `ba73990f3f999f526bbb6454cb8d7900b6061c19`)
+- Deployment قبلی: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`
 - D1: `peyk-staging`
-- Web build فعلی: `50410325288` — success.
-- Cloudflare API tests: `50410237001` — success؛ شامل syntax، smoke staging، mission tests و D1 schema tests.
+- Web build: `50410325288` — success؛ build جدید پس از پیام راه‌اندازی مدیر در صف است.
+- Cloudflare API tests پس از استقرار: `50410653112` — success؛ شامل syntax، health/bootstrap، رد درخواست‌های بدون احراز هویت، mission tests و D1 schema tests.
 - تست‌های حساب‌سازی پیک و مسئول شعبه: `50409944380` و `50410184248` — success.
-- Android build نسخه UI جدید: `50410352075` — در حال اجرا؛ هنوز APK جدید تأیید نشده است.
+- Android build نسخه UI جدید: `50410352075` — در حال ساخت APK؛ analyze موفق، ساخت و انتشار هنوز نهایی نشده است.
 - APK قبلی: `driver-apk-6bad86f`؛ این فایل مربوط به کد قبلی است و نسخه نهایی تغییرات فعلی محسوب نمی‌شود.
 
 ## تغییرات احراز هویت و UI در ۱۹ دسامبر
@@ -40,7 +41,7 @@
 - [x] پنل وب: فرم ساخت حساب پیک/مسئول و نمایش شناسه و رمز با امکان کپی.
 - [x] پنل وب: بازطراحی ورود واکنش‌گرا و راه‌اندازی مدیر کل.
 - [x] اپ Android: بازطراحی صفحه ورود، نمایش/مخفی‌سازی رمز و پذیرش ارقام فارسی/عربی در شماره موبایل.
-- [ ] استقرار تغییرات جدید Worker روی staging هنوز انجام نشده است؛ تست CI به‌تنهایی استقرار را ثابت نمی‌کند.
+- [x] تغییرات احراز هویت و ساخت حساب‌ها روی Worker محیط staging مستقر شد؛ secret bootstrap و اتصال D1 پس از استقرار بررسی شدند.
 
 ## باقی‌مانده
 - [ ] اجرای authenticated integration با حساب واقعی مدیر، مسئول و پیک پس از استقرار Worker.
