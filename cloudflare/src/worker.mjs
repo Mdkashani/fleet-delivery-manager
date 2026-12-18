@@ -1,3 +1,4 @@
+import { validateLocationPing, canSubmitLocation, canReadLocations } from "./location-pings.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -95,24 +96,12 @@ export default {
       if (path === "/locations/ping" && request.method === "POST") {
         const user = await currentUser(request,env);
         if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
-        if (user.role !== "courier") return json({error:"فقط حساب پیک مجاز به ارسال موقعیت است."},403);
+        if (!canSubmitLocation(user)) return json({error:"فقط حساب پیک مجاز به ارسال موقعیت است."},403);
         let body;
         try { body = await request.json(); } catch { return json({error:"بدنه درخواست نامعتبر است."},400); }
-        const clientPingId = typeof body.client_ping_id === "string" ? body.client_ping_id.trim() : "";
-        const shiftId = typeof body.shift_id === "string" ? body.shift_id.trim() : "";
-        const lat = Number(body.lat), lng = Number(body.lng), accuracy = Number(body.accuracy_m);
-        const speed = body.speed_mps == null ? null : Number(body.speed_mps);
-        const heading = body.heading_deg == null ? null : Number(body.heading_deg);
-        const recordedAt = typeof body.recorded_at === "string" ? Date.parse(body.recorded_at) : NaN;
-        if (!clientPingId || clientPingId.length > 160 || !shiftId || shiftId.length > 128 ||
-            !Number.isFinite(lat) || lat < -90 || lat > 90 ||
-            !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-            !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000 ||
-            (speed !== null && (!Number.isFinite(speed) || speed < 0 || speed > 150)) ||
-            (heading !== null && (!Number.isFinite(heading) || heading < 0 || heading > 360)) ||
-            !Number.isFinite(recordedAt) || recordedAt > Date.now() + 300000) {
-          return json({error:"اطلاعات موقعیت GPS معتبر نیست."},400);
-        }
+        const validation = validateLocationPing(body);
+        if (!validation.ok) return json({error:validation.error},400);
+        const {clientPingId,shiftId,lat,lng,accuracy,speed,heading,recordedAt} = validation.data;
         const shift = await env.DB.prepare("SELECT id,courier_id,branch_id,status,ended_at FROM shifts WHERE id=? LIMIT 1").bind(shiftId).first();
         if (!shift || shift.courier_id !== user.id || shift.status !== "active" || shift.ended_at !== null) {
           return json({error:"شیفت فعال متعلق به این حساب پیدا نشد."},403);
@@ -126,12 +115,9 @@ export default {
       if ((path === "/locations/latest" || path === "/locations/history") && request.method === "GET") {
         const user = await currentUser(request,env);
         if (!user) return json({error:"نشست معتبر نیست یا منقضی شده است."},401);
-        if (!["admin","manager"].includes(user.role)) return json({error:"دسترسی مشاهده موقعیت ناوگان ندارید."},403);
         const params = new URL(request.url).searchParams;
         const requestedBranch = params.get("branch_id");
-        if (user.role === "manager" && (!user.branch_id || (requestedBranch && requestedBranch !== user.branch_id))) {
-          return json({error:"دسترسی به اطلاعات این شعبه ندارید."},403);
-        }
+        if (!canReadLocations(user,requestedBranch)) return json({error:"دسترسی مشاهده موقعیت این شعبه را ندارید."},403);
         const branchId = user.role === "manager" ? user.branch_id : requestedBranch;
         if (path === "/locations/latest") {
           const rows = await env.DB.prepare(
