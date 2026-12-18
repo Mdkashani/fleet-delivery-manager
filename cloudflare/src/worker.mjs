@@ -1,4 +1,4 @@
-import { verifySupabaseSession, isGlobalManager, resolveActiveCourierShift } from "./supabase-bridge.mjs";
+import { verifySupabaseSession, isGlobalManager, resolveActiveCourierShift, resolveActiveShiftsForManager } from "./supabase-bridge.mjs";
 import { validateLocationPing, canSubmitLocation, canReadLocations } from "./location-pings.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -153,18 +153,23 @@ export default {
         }
 
         if (!isGlobalManager(bridgeSession)) return json({error:"دسترسی مشاهده موقعیت ناوگان ندارید."},403);
+        const activeShifts = await resolveActiveShiftsForManager(bridgeSession,requestedBranch);
+        if (activeShifts === null) return json({error:"دریافت شیفت‌های فعال از سامانه احراز هویت ممکن نشد."},503);
+        const activeShiftIds = activeShifts.map(row => row.id).slice(0,500);
+        if (activeShiftIds.length === 0) return json({locations:[]});
+        const placeholders = activeShiftIds.map(() => "?").join(",");
         if (path === "/locations/latest") {
           const rows = await env.DB.prepare(
-            "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE (? IS NULL OR p.branch_id=?) AND p.received_at=(SELECT MAX(p2.received_at) FROM supabase_location_pings p2 WHERE p2.shift_id=p.shift_id) ORDER BY p.received_at DESC LIMIT 500"
-          ).bind(requestedBranch,requestedBranch).all();
+            "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE p.shift_id IN ("+placeholders+") AND p.received_at=(SELECT MAX(p2.received_at) FROM supabase_location_pings p2 WHERE p2.shift_id=p.shift_id) ORDER BY p.received_at DESC LIMIT 500"
+          ).bind(...activeShiftIds).all();
           return json({locations:rows.results || []});
         }
         const courierId = params.get("courier_id"), from = params.get("from"), to = params.get("to");
         if (from && !Number.isFinite(Date.parse(from))) return json({error:"زمان شروع نامعتبر است."},400);
         if (to && !Number.isFinite(Date.parse(to))) return json({error:"زمان پایان نامعتبر است."},400);
         const rows = await env.DB.prepare(
-          "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE (? IS NULL OR p.branch_id=?) AND (? IS NULL OR p.driver_id=?) AND (? IS NULL OR p.recorded_at>=?) AND (? IS NULL OR p.recorded_at<=?) ORDER BY p.recorded_at DESC LIMIT 2000"
-        ).bind(requestedBranch,requestedBranch,courierId,courierId,from,from,to,to).all();
+          "SELECT p.id,p.driver_id,p.driver_name AS courier_name,p.shift_id,p.branch_id,p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at FROM supabase_location_pings p WHERE p.shift_id IN ("+placeholders+") AND (? IS NULL OR p.driver_id=?) AND (? IS NULL OR p.recorded_at>=?) AND (? IS NULL OR p.recorded_at<=?) ORDER BY p.recorded_at DESC LIMIT 2000"
+        ).bind(...activeShiftIds,courierId,courierId,from,from,to,to).all();
         return json({locations:rows.results || []});
       }
 
