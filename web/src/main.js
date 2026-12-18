@@ -1,11 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
+import { createCloudflareClient } from './cloudflare-client.js';
 import './style.css';
 
 const env = import.meta.env;
 const cloudflareApiUrl = env.VITE_CLOUDFLARE_API_URL || 'https://peyk-api-staging.mostafa-d-kashani.workers.dev';
-const db = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
-  ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)
-  : null;
+const db = createCloudflareClient(cloudflareApiUrl);
 
 const state = {
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
@@ -35,12 +33,11 @@ const notice = (message, bad = false) => {
   notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
 };
 function login() {
-  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>ایمیل<input name="email" type="email" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form></main>';
+  $('#app').innerHTML = '<main class="login"><img class="brand-mark" src="/fleet-mark.svg" alt="نشان ناوگان"><h1>محمد ششم، پیک</h1><p>سامانه هوشمند عملیات پیک محمد ششم</p><form id="login"><label>شناسه ورود یا شماره موبایل<input name="username" type="text" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود</button><small id="err" role="alert"></small></form></main>';
   $('#login').onsubmit = async e => {
     e.preventDefault();
-    if (!db) { $('#err').textContent = 'پایگاه داده هنوز پیکربندی نشده است.'; return; }
     const f = new FormData(e.target);
-    const r = await db.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
+    const r = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
     if (r.error) $('#err').textContent = r.error.message; else start();
   };
 }
@@ -73,12 +70,8 @@ async function load() {
         state.gpsBridgeStatus = 'cloudflare';
         return {data:Array.isArray(payload.locations) ? payload.locations : [],error:null};
       } catch (error) {
-        state.gpsBridgeStatus = 'supabase-fallback';
-        const fallback = await db.from('location_pings')
-          .select('id,driver_id,shift_id,assignment_id,lat,lng,accuracy_m,speed_mps,heading_deg,recorded_at,received_at')
-          .order('received_at',{ascending:false}).limit(2000);
-        if (fallback.error) return fallback;
-        return {data:fallback.data || [],error:null};
+        state.gpsBridgeStatus = 'unavailable';
+        return {data:[],error:null};
       }
     })(),
     db.from('vehicles').select('id,driver_id,vehicle_type,plate_number,label,is_active').order('plate_number'),
@@ -619,7 +612,7 @@ async function start() {
   if(!db){login();return;}
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
-  const metadata=user?.app_metadata||{};if(metadata.role!=='manager'||metadata.access_scope!=='global'){login();$('#err').textContent=metadata.role==='manager'&&metadata.access_scope==='branch'?'دسترسی مدیر شعبه تا زمان تکمیل سیاست‌های محدودسازی داده به شعبه خودش، غیرفعال است.':'این حساب مدیر کل سامانه نیست.';return;}
+  const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
   shell();await load();render();
   db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_manager_members'},refresh)
