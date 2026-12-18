@@ -121,7 +121,7 @@ async function createManualAssignment(db,u,p){
  const orders=Array.isArray(p.p_order_ids)?[...new Set(p.p_order_ids.map(String))]:[];
  if(!branch||!driver||!vehicle||!orders.length||orders.length>30)fail("شعبه، پیک، وسیله و سفارش‌ها باید مشخص شوند.");
  if(!await canManageBranch(db,u,branch))fail("دسترسی تخصیص در این شعبه را ندارید.");
- const branch=await one(db,"SELECT id,dispatch_enabled FROM branches WHERE id=?",branchId);if(!branch||branch.dispatch_enabled!==1)fail("اعزام در این شعبه غیرفعال است.");
+ const branchConfig=await one(db,"SELECT id,dispatch_enabled FROM branches WHERE id=?",branchId);if(!branchConfig||branchConfig.dispatch_enabled!==1)fail("اعزام در این شعبه غیرفعال است.");
  const d=await one(db,"SELECT id,home_branch_id,is_active,operational_status FROM drivers WHERE id=?",driver);
  if(!d||d.is_active!==1||!["present","available"].includes(d.operational_status))fail("پیک باید فعال، حاضر و آزاد باشد.");
  const shift=await one(db,"SELECT id FROM shifts WHERE driver_id=? AND status='active' ORDER BY started_at DESC LIMIT 1",driver);
