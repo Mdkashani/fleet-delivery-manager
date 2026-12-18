@@ -41,7 +41,8 @@ const RELATIONS = {
   branch_support_request_drivers: { branch_support_requests: { table: "branch_support_requests", local: "request_id", foreign: "id", many: false } },
   branch_support_requests: { orders: { table: "orders", local: "order_id", foreign: "id", many: false } },
   shifts: { drivers: { table: "drivers", local: "driver_id", foreign: "id", many: false } },
-  route_earnings: { assignments: { table: "assignments", local: "assignment_id", foreign: "id", many: false } }
+  route_earnings: { assignments: { table: "assignments", local: "assignment_id", foreign: "id", many: false } },
+  shopping_mission_events: { shopping_missions: { table: "shopping_missions", local: "mission_id", foreign: "id", many: false } }
 };
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/i;
