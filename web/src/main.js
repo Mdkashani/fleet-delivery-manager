@@ -495,7 +495,7 @@ async function newAssignment() {
 }
 function showJob(id) {
   const a=state.jobs.find(x=>x.id===id);if(!a)return;
-  const canCancel=['offered','accepted'].includes(a.status)&&(a.assignment_stops||[]).every(s=>s.status==='pending');
+  const canCancel=['offered','accepted'].includes(a.status)&&a.drivers?.home_branch_id===state.activeBranchId&&(a.assignment_stops||[]).every(s=>s.status==='pending');
   const canResolveVehicle=a.vehicle_change_requested&&a.drivers?.home_branch_id===state.activeBranchId;
   const replacementVehicles=state.vehicles.filter(v=>v.driver_id===a.driver_id&&v.is_active&&v.id!==a.vehicle_id);
   const vehicleControl=a.vehicle_change_requested
