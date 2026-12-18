@@ -35,6 +35,12 @@ jobs:
         env:
           VITE_CLOUDFLARE_API_URL: https://peyk-api-staging.mostafa-d-kashani.workers.dev
         run: npm run build
+      - name: Publish web app build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: peyk-web-dist
+          path: web/dist/
+          retention-days: 30
       - name: Check dependency vulnerabilities
         working-directory: web
         run: npm audit --audit-level=high
