@@ -41,14 +41,6 @@ class FullOperationsSchemaTests(unittest.TestCase):
               speed_mps REAL, heading_deg REAL, recorded_at TEXT NOT NULL,
               received_at TEXT, created_at TEXT
             );
-            CREATE TABLE supabase_location_pings (
-              id TEXT PRIMARY KEY, client_ping_id TEXT NOT NULL UNIQUE,
-              supabase_user_id TEXT NOT NULL, driver_id TEXT NOT NULL,
-              shift_id TEXT NOT NULL, branch_id TEXT NOT NULL, driver_name TEXT NOT NULL,
-              lat REAL NOT NULL, lng REAL NOT NULL, accuracy_m REAL NOT NULL,
-              speed_mps REAL, heading_deg REAL, recorded_at TEXT NOT NULL,
-              received_at TEXT, created_at TEXT
-            );
         """)
         self.db.executescript(
             (ROOT / "migrations" / "0002_sales_missions.sql").read_text()
@@ -111,6 +103,7 @@ class FullOperationsSchemaTests(unittest.TestCase):
             "SELECT count(*) FROM sqlite_master WHERE name='supabase_location_pings'"
         ).fetchone()[0]
         self.assertEqual(remaining, 0)
+        self.assertIn("legacy_location_pings", tables)
         self.assertEqual(
             self.db.execute("SELECT count(*) FROM drivers").fetchone()[0], 0
         )
