@@ -259,20 +259,24 @@ ALTER TABLE location_pings ADD COLUMN driver_id TEXT REFERENCES drivers(id) ON D
 ALTER TABLE location_pings ADD COLUMN assignment_id TEXT REFERENCES assignments(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS location_pings_driver_received_idx ON location_pings(driver_id,received_at DESC);
 
--- Keep a neutral archive for any GPS bridge points that cannot yet be attached to
--- a migrated D1 user and active shift. Compatible points are copied into canonical history.
-INSERT OR IGNORE INTO location_pings (
-  id,client_ping_id,courier_id,driver_id,shift_id,branch_id,lat,lng,accuracy_m,
-  speed_mps,heading_deg,recorded_at,received_at,created_at
-)
-SELECT p.id,p.client_ping_id,p.supabase_user_id,p.driver_id,p.shift_id,p.branch_id,
-       p.lat,p.lng,p.accuracy_m,p.speed_mps,p.heading_deg,p.recorded_at,p.received_at,p.created_at
-FROM supabase_location_pings p
-JOIN drivers d ON d.id=p.driver_id AND d.user_id=p.supabase_user_id
-JOIN shifts s ON s.id=p.shift_id AND s.courier_id=p.supabase_user_id
-JOIN branches b ON b.id=p.branch_id;
-
-ALTER TABLE supabase_location_pings RENAME TO legacy_location_pings;
+-- Neutral archive for historical GPS records retained during the transition.
+CREATE TABLE IF NOT EXISTS legacy_location_pings (
+  id TEXT PRIMARY KEY,
+  client_ping_id TEXT NOT NULL UNIQUE,
+  external_user_id TEXT NOT NULL,
+  driver_id TEXT NOT NULL,
+  shift_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  driver_name TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  accuracy_m REAL NOT NULL,
+  speed_mps REAL,
+  heading_deg REAL,
+  recorded_at TEXT NOT NULL,
+  received_at TEXT,
+  created_at TEXT
+);
 
 CREATE VIEW IF NOT EXISTS profiles AS
 SELECT id,display_name AS full_name,phone,
