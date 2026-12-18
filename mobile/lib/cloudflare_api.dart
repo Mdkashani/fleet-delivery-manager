@@ -34,7 +34,7 @@ class PeykAuth {
     currentSession = PeykSession(token);
     try {
       final result = await api.request('/auth/me', token: token);
-      currentUser = Map<String, dynamic>.from(result['user'] as Map);
+      currentUser = loginUser;
       signedIn.value = true;
     } catch (_) {
       await signOut();
@@ -54,6 +54,10 @@ class PeykAuth {
     final token = result['access_token']?.toString() ?? '';
     if (token.isEmpty || result['user'] is! Map) {
       throw Exception('پاسخ ورود از سرور معتبر نیست.');
+    }
+    final loginUser = Map<String, dynamic>.from(result['user'] as Map);
+    if (loginUser['role'] != 'courier') {
+      throw Exception('این اپلیکیشن فقط برای حساب پیک مجاز است.');
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('peyk_access_token', token);
