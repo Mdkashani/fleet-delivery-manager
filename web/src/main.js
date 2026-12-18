@@ -124,7 +124,7 @@ function hasCoordinates(lat,lng) { return lat!==null&&lat!==undefined&&String(la
 function serverReceivedAt(p) { const value=p?.received_at;const timestamp=value?Date.parse(value):NaN;return Number.isFinite(timestamp)?timestamp:null; }
 function latestPings() { return state.locations.reduce((m,p)=>{const at=serverReceivedAt(p);if(at===null)return m;const previous=m[p.driver_id]?serverReceivedAt(m[p.driver_id]):-1;if(!m[p.driver_id]||at>previous)m[p.driver_id]=p;return m;},{}); }
 function gpsFreshness(p) { if(!p)return 'بدون داده GPS';const received=serverReceivedAt(p);if(received===null)return 'بدون زمان دریافت سرور';const age=Math.max(0,(Date.now()-received)/1000);return age<=90?'تازه':age<=300?'با تأخیر':'قدیمی'; }
-function fleetMapView() { const source=state.gpsBridgeStatus==='cloudflare'?'دریافت موقعیت از Cloudflare D1':state.gpsBridgeStatus==='supabase-fallback'?'اتصال پشتیبان Supabase؛ Cloudflare در دسترس نبود':'در انتظار اتصال GPS'; return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">'+esc(source)+' · موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
+function fleetMapView() { const source=state.gpsBridgeStatus==='cloudflare'?'دریافت موقعیت از Cloudflare D1':state.gpsBridgeStatus==='unavailable'?'سرویس GPS موقتاً در دسترس نیست':'در انتظار اتصال GPS'; return '<div class="panel"><div class="panel-heading"><h2>نقشه زنده ناوگان</h2><span class="muted">'+esc(source)+' · موقعیت بر اساس آخرین GPS دریافتی</span></div><div id="fleet-map" class="fleet-map"></div><div class="map-legend"><span><i class="dot motor"></i> موتور</span><span><i class="dot pickup"></i> وانت</span><span><i class="dot unknown"></i> وسیله نامشخص</span></div></div>'; }
 function initFleetMap() {
   const node=$('#fleet-map');if(!node||!window.L)return;
   const previousView=state.map?{center:state.map.getCenter(),zoom:state.map.getZoom()}:null;
@@ -609,7 +609,6 @@ async function saveEarning(ev) {
 }
 async function refresh(){await load();render();}
 async function start() {
-  if(!db){login();return;}
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
   const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
