@@ -611,7 +611,7 @@ async function refresh(){await load();render();}
 async function start() {
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
-  const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
+  const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){await db.auth.signOut();login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
   shell();await load();render();
   db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
     .on('postgres_changes',{event:'*',schema:'public',table:'branch_manager_members'},refresh)
