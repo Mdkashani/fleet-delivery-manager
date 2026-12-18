@@ -261,24 +261,7 @@ ALTER TABLE location_pings ADD COLUMN driver_id TEXT REFERENCES drivers(id) ON D
 ALTER TABLE location_pings ADD COLUMN assignment_id TEXT REFERENCES assignments(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS location_pings_driver_received_idx ON location_pings(driver_id,received_at DESC);
 
--- Neutral archive for historical GPS records retained during the transition.
-CREATE TABLE IF NOT EXISTS legacy_location_pings (
-  id TEXT PRIMARY KEY,
-  client_ping_id TEXT NOT NULL UNIQUE,
-  external_user_id TEXT NOT NULL,
-  driver_id TEXT NOT NULL,
-  shift_id TEXT NOT NULL,
-  branch_id TEXT NOT NULL,
-  driver_name TEXT NOT NULL,
-  lat REAL NOT NULL,
-  lng REAL NOT NULL,
-  accuracy_m REAL NOT NULL,
-  speed_mps REAL,
-  heading_deg REAL,
-  recorded_at TEXT NOT NULL,
-  received_at TEXT,
-  created_at TEXT
-);
+
 
 CREATE VIEW IF NOT EXISTS profiles AS
 SELECT id,display_name AS full_name,phone,
