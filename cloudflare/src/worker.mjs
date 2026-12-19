@@ -122,10 +122,11 @@ export default {
         const password = typeof body.password === "string" ? body.password : "";
         if (!username || !password || username.length > 100 || password.length > 128) return json({error:"شناسه یا رمز عبور نامعتبر است."},400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-        const attemptKey = await sha256(ip), now = new Date(), nowIso = now.toISOString();
+        const candidates = normalizeLoginCandidates(username);
+        const canonicalUser = candidates.find(value => /^09\\d{9}$/.test(value)) || candidates[1] || candidates[0];
+        const attemptKey = await sha256(ip+"|"+canonicalUser.toLowerCase()), now = new Date(), nowIso = now.toISOString();
         const attempt = await env.DB.prepare("SELECT window_started_at, attempts, blocked_until FROM login_attempts WHERE attempt_key=?").bind(attemptKey).first();
         if (attempt?.blocked_until && Date.parse(attempt.blocked_until) > now.getTime()) return json({error:"تلاش‌های ورود بیش از حد بوده است. ۱۵ دقیقه دیگر دوباره امتحان کنید."},429);
-        const candidates = normalizeLoginCandidates(username);
         const placeholders = candidates.map(()=>"?").join(",");
         const user = await env.DB.prepare(
           "SELECT id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active FROM users WHERE lower(username) IN ("+placeholders+") OR phone IN ("+placeholders+") LIMIT 1"
