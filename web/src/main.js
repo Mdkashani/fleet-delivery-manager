@@ -110,7 +110,7 @@ async function login() {
     try {
       const result = await db.auth.signInWithPassword({ username: f.get('username'), password: f.get('password') });
       if (result.error) $('#err').textContent = result.error.message;
-      else start();
+      else await start();
     } catch (error) {
       $('#err').textContent = error?.message || 'ورود انجام نشد. دوباره تلاش کنید.';
     } finally {
