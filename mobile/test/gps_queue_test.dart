@@ -29,12 +29,3 @@ void main() {
     expect(isApprovedEarning(null), isFalse);
   });
 }
-
-
-    expect(isApprovedEarning(1), isTrue);
-    expect(isApprovedEarning(true), isTrue);
-    expect(isApprovedEarning('1'), isTrue);
-    expect(isApprovedEarning(0), isFalse);
-    expect(isApprovedEarning(false), isFalse);
-    expect(isApprovedEarning(null), isFalse);
-  });
