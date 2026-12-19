@@ -113,6 +113,8 @@ export function canAccessTable(user, table, action = "select") {
     ].includes(table);
   }
   if (!isGlobal(user) && user.role !== "manager") return false;
+  if (!isGlobal(user) && table === "branches" && action === "insert") return false;
+  if (!isGlobal(user) && table === "branch_manager_members") return false;
   return WRITE_TABLES.has(table) && !READ_ONLY_TABLES.has(table);
 }
 
@@ -307,7 +309,9 @@ async function validateWriteScope(db, table, action, values, user) {
   if (isGlobal(user)) return;
   if (user.role !== "manager" || !user.branch_id) throw new Error("فقط مدیر مجاز به تغییر این داده است.");
   const branch = user.branch_id;
-  if (table === "drivers" && values.home_branch_id && values.home_branch_id !== branch) throw new Error("مدیر شعبه فقط می‌تواند پیک شعبه خود را مدیریت کند.");
+  if (table === "drivers" && ((action === "insert" && values.home_branch_id !== branch) || (values.home_branch_id && values.home_branch_id !== branch))) throw new Error("مدیر شعبه فقط می‌تواند پیک شعبه خود را مدیریت کند.");
+  if (table === "branches" && action === "insert") throw new Error("ایجاد شعبه فقط در اختیار مدیر کل است.");
+  if (table === "branch_manager_members") throw new Error("مدیریت مسئولان شعب فقط در اختیار مدیر کل است.");
   if (table === "orders" && values.serving_branch_id && values.serving_branch_id !== branch) throw new Error("سفارش خارج از شعبه مجاز است.");
   if (table === "branches" && values.id && values.id !== branch) throw new Error("مدیر شعبه فقط به تنظیمات شعبه خود دسترسی دارد.");
   if (table === "branch_manager_members" && values.branch_id !== branch) throw new Error("تعیین مدیر برای شعبه دیگر مجاز نیست.");
