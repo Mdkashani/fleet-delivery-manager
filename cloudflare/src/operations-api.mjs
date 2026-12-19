@@ -321,7 +321,7 @@ export async function validateWriteScope(db, table, action, values, user, filter
     const driverId = String(idFilter.value);
     const activeShift = await db.prepare("SELECT id FROM shifts WHERE driver_id=? AND status='active' LIMIT 1").bind(driverId).first();
     const activeAssignment = await db.prepare("SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1").bind(driverId).first();
-    const activeMission = await db.prepare("SELECT id FROM shopping_missions WHERE courier_id=(SELECT user_id FROM drivers WHERE id=?) AND status IN ('accepted','in_progress') LIMIT 1").bind(driverId).first();
+    const activeMission = await db.prepare("SELECT id FROM shopping_missions WHERE courier_id=(SELECT user_id FROM drivers WHERE id=?) AND status IN ('offered','accepted','in_progress') LIMIT 1").bind(driverId).first();
     if (activeShift || activeAssignment || activeMission) throw new Error("پیک دارای شیفت یا مأموریت فعال است و فعلاً نمی‌توان حساب او را غیرفعال کرد.");
   }
   if (values.driver_id) {
