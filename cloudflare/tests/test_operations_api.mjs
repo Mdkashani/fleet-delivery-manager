@@ -84,3 +84,14 @@ test("all branch-manager scoped table queries have matching SQL bindings", () =>
     assert.equal((query.sql.match(/\?/g) || []).length, query.params.length, table);
   }
 });
+
+
+test("branch managers cannot create branches or change manager memberships", () => {
+  const manager = { id: "manager-1", role: "manager", branch_id: "main" };
+  const admin = { id: "admin-1", role: "admin", access_scope: "global" };
+  assert.equal(canAccessTable(manager, "branches", "update"), true);
+  assert.equal(canAccessTable(manager, "branches", "insert"), false);
+  assert.equal(canAccessTable(manager, "branch_manager_members", "insert"), false);
+  assert.equal(canAccessTable(manager, "branch_manager_members", "upsert"), false);
+  assert.equal(canAccessTable(admin, "branch_manager_members", "upsert"), true);
+});
