@@ -6,6 +6,7 @@ const cloudflareApiUrl = env.VITE_CLOUDFLARE_API_URL || 'https://peyk-api-stagin
 const db = createCloudflareClient(cloudflareApiUrl);
 
 let liveChannel = null;
+let refreshInFlight = false;
 const state = {
   currentUser: null,
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
@@ -806,13 +807,21 @@ async function saveEarning(ev) {
   const {error}=await db.from('route_earnings').upsert({assignment_id:f.dataset.assignment,driver_id:f.dataset.driver,route_code:old?.route_code||'assignment:'+f.dataset.assignment,rate_snapshot_toman:old?.rate_snapshot_toman??fare,final_amount_toman:fare,tip_toman:tip,approved:true,entered_by:user.id,entered_at:new Date().toISOString()},{onConflict:'assignment_id'});
   state.busy=false;if(error){notice('خطا در ثبت: '+error.message,true);return;}await refresh();notice('کرایه و انعام ثبت شد.');
 }
-async function refresh(){if(!state.currentUser)return;await load();if(state.currentUser)render();}
+async function refresh(){
+  if(!state.currentUser||refreshInFlight)return;
+  refreshInFlight=true;
+  try{await load();if(state.currentUser)render();}
+  catch(error){if(state.currentUser){state.error=error?.message||'ارتباط با سرور برقرار نشد.';render();}}
+  finally{refreshInFlight=false;}
+}
 async function start() {
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
   state.currentUser=user||null;
   const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){await db.auth.signOut();login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
-  shell();await load();render();
+  shell();
+  try { await load(); } catch (error) { state.error = error?.message || 'ارتباط با سرور برقرار نشد.'; }
+  render();
   stopLiveUpdates();
   liveChannel = db.channel('fleet-admin')
     .on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
