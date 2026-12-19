@@ -26,7 +26,7 @@ function normalizeIranMobile(value){
   .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776))
   .replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632));
  const digits=normalized.replace(/\D/g,"");
- const local=digits.startsWith("98")?"0"+digits.slice(2):digits.startsWith("0")?digits:"0"+digits;
+ const local=digits.startsWith("0098")?"0"+digits.slice(4):digits.startsWith("98")?"0"+digits.slice(2):digits.startsWith("0")?digits:"0"+digits;
  if(!/^09\d{9}$/.test(local))fail("شماره موبایل باید به شکل ۰۹۱۲۳۴۵۶۷۸۹ وارد شود.");
  return local;
 }
