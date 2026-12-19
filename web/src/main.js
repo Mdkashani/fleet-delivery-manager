@@ -5,6 +5,7 @@ const env = import.meta.env;
 const cloudflareApiUrl = env.VITE_CLOUDFLARE_API_URL || 'https://peyk-api-staging.mostafa-d-kashani.workers.dev';
 const db = createCloudflareClient(cloudflareApiUrl);
 
+let liveChannel = null;
 const state = {
   currentUser: null,
   drivers: [], branches: [], profiles: [], branchManagers: [], supportRequests: [], supportInvites: [], customers: [], orders: [], jobs: [], earnings: [], alerts: [], vehicles: [], rates: [],
@@ -33,7 +34,16 @@ const notice = (message, bad = false) => {
   window.clearTimeout(notice.timer);
   notice.timer = window.setTimeout(() => { el.hidden = true; }, 4500);
 };
+function stopLiveUpdates() {
+  if (liveChannel) { liveChannel.unsubscribe(); liveChannel = null; }
+  if (window.fleetGpsFreshnessTimer) {
+    window.clearInterval(window.fleetGpsFreshnessTimer);
+    window.fleetGpsFreshnessTimer = null;
+  }
+}
 async function login() {
+  stopLiveUpdates();
+  state.currentUser = null;
   $('#app').innerHTML = `
     <main class="login-page">
       <section class="login" aria-labelledby="login-title">
@@ -126,7 +136,7 @@ async function login() {
 function shell() {
   $('#app').innerHTML = '<div class="layout"><aside><div class="brand-lockup"><img src="/fleet-mark.svg" alt=""><div><h2>محمد ششم، پیک</h2><small>سامانه عملیات توزیع</small></div></div><nav><button data-tab="overview">نمای کلی</button><button data-tab="drivers">پیک‌ها</button><button data-tab="customers">مشتریان</button><button data-tab="orders">سفارش‌ها</button><button data-tab="assignments">مأموریت‌ها</button><button data-tab="routes">مسیر و هشدار</button><button data-tab="vehicles">وسایل نقلیه</button><button data-tab="rates">تعرفه مسیر</button><button data-tab="reports">گزارش‌ها</button><button data-tab="earnings">کرایه و انعام</button><button data-tab="shopping">سفر فروشگاهی</button></nav><button id="logout">خروج</button></aside><main><header><div class="page-brand"><img src="/fleet-mark.svg" alt="نشان محمد ششم"><div><small class="eyebrow">FLEET CONTROL CENTER</small><h1 id="title">نمای کلی عملیات</h1></div></div><div class="header-actions"><label class="branch-context">شعبه این سیستم<select id="branch-context" aria-label="شعبه عملیاتی"></select></label><span class="connection">● اتصال پنل</span></div></header><div id="notice" class="notice" hidden></div><section id="view" aria-live="polite"></section></main></div>';
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
-  $('#logout').onclick = async () => { await db.auth.signOut(); login(); };
+  $('#logout').onclick = async () => { stopLiveUpdates(); state.currentUser = null; await db.auth.signOut(); login(); };
 }
 async function load() {
   state.error = '';
@@ -794,31 +804,16 @@ async function saveEarning(ev) {
   const {error}=await db.from('route_earnings').upsert({assignment_id:f.dataset.assignment,driver_id:f.dataset.driver,route_code:old?.route_code||'assignment:'+f.dataset.assignment,rate_snapshot_toman:old?.rate_snapshot_toman??fare,final_amount_toman:fare,tip_toman:tip,approved:true,entered_by:user.id,entered_at:new Date().toISOString()},{onConflict:'assignment_id'});
   state.busy=false;if(error){notice('خطا در ثبت: '+error.message,true);return;}await refresh();notice('کرایه و انعام ثبت شد.');
 }
-async function refresh(){await load();render();}
+async function refresh(){if(!state.currentUser)return;await load();if(state.currentUser)render();}
 async function start() {
   const {data:{session}}=await db.auth.getSession();if(!session){login();return;}
   const {data:{user}}=await db.auth.getUser();
   state.currentUser=user||null;
   const metadata=user?.app_metadata||{};if(metadata.role!=='manager'){await db.auth.signOut();login();$('#err').textContent='این حساب دسترسی مدیریت سامانه را ندارد.';return;}
   shell();await load();render();
-  db.channel('fleet-admin').on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'branch_manager_members'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'customers'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'orders'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'assignments'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'assignment_stops'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'route_earnings'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'route_alerts'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'location_pings'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'driver_route_rates'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'shifts'},payload=>{if(payload.eventType==='INSERT'){const d=state.drivers.find(x=>x.id===payload.new.driver_id);notice('اعلام حضور ثبت شد: '+(d?.full_name||'پیک'));}refresh();})
-    .on('postgres_changes',{event:'*',schema:'public',table:'daily_settlements'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_requests'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'branch_support_request_drivers'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'shopping_missions'},refresh)
-    .on('postgres_changes',{event:'*',schema:'public',table:'shopping_mission_events'},refresh)
+  stopLiveUpdates();
+  liveChannel = db.channel('fleet-admin')
+    .on('postgres_changes',{event:'*',schema:'public',table:'drivers'},refresh)
     .subscribe();
-  if(!window.fleetGpsFreshnessTimer){window.fleetGpsFreshnessTimer=window.setInterval(async()=>{if(state.tab!=='overview'||state.busy||window.fleetGpsRefreshBusy)return;window.fleetGpsRefreshBusy=true;try{await refresh();}finally{window.fleetGpsRefreshBusy=false;}},30000);}
 }
 start();
