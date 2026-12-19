@@ -214,21 +214,26 @@ Future<void> respondShoppingMission(String missionId,bool accept)async{try{await
 Future<void> startShoppingMission(String missionId)async{try{await db.rpc('driver_start_shopping_mission',params:{'p_mission_id':missionId});await load();}catch(e){setState(()=>msg=e.toString());}}
 Future<void> completeShoppingMission(String missionId)async{try{await db.rpc('driver_complete_shopping_mission',params:{'p_mission_id':missionId});await load();}catch(e){setState(()=>msg=e.toString());}}
 Future<void> checkin()async{try{final p=await gps();if(vehicles.isNotEmpty&&selectedVehicleId==null)throw Exception('ابتدا وسیله نقلیه را انتخاب کنید');if(driver?['home_branch_id']==null||selectedBranchId==null)throw Exception('شعبه اصلی برای پرونده شما تعیین نشده است؛ با مدیر تماس بگیرید');final shiftId=await db.rpc('driver_start_shift',params:{'p_lat':p.latitude,'p_lng':p.longitude,'p_vehicle_id':selectedVehicleId,'p_branch_id':selectedBranchId});await startTracking(shiftId.toString(),driver!['id']);await load();}catch(x){setState(()=>msg=x.toString());}}
-Future<void> stopShift()async{try{final p=await gps();if(activeShift==null)throw Exception('شیفت فعالی پیدا نشد');await db.rpc('driver_finish_shift',params:{'p_shift_id':activeShift!['id'],'p_lat':p.latitude,'p_lng':p.longitude});FlutterBackgroundService().invoke('stop');await load();}catch(x){setState(()=>msg=x.toString());}}
+Future<void> stopShift()async{try{if(activeShift==null)throw Exception('شیفت فعالی پیدا نشد');Position? p;try{p=await gps();}catch(_){p=null;}await db.rpc('driver_finish_shift',params:{'p_shift_id':activeShift!['id'],'p_lat':p?.latitude,'p_lng':p?.longitude});FlutterBackgroundService().invoke('stop');await load();if(p==null&&mounted)setState(()=>msg='شیفت پایان یافت؛ به دلیل در دسترس نبودن GPS، مختصات پایان ثبت نشد.');}catch(x){if(mounted)setState(()=>msg=x.toString());}}
 Future<void> openNavigation(Map customer)async{final lat=customer['lat'],lng=customer['lng'];if(lat==null||lng==null){setState(()=>msg='مختصات مقصد برای مسیریابی ثبت نشده است');return;}try{final p=await gps();final uri=Uri.https('nshn.ir','/',{'origin':'${p.latitude},${p.longitude}','destination':'$lat,$lng','vehicle':'d'});if(!await launchUrl(uri,mode:LaunchMode.externalApplication)){setState(()=>msg='بازکردن مسیر در نشان ممکن نشد');}}catch(x){setState(()=>msg='مسیریابی نشان انجام نشد: $x');}}
 Future<void> subscribeMissionAlerts()async{
   if(alertsBound)return;alertsBound=true;
   final seenAssignments=<String>{},seenInvites=<String>{},seenShopping=<String>{};
+  var polling=false;
   Future<void> poll()async{
-    if(!mounted||driver==null)return;
+    if(!mounted||driver==null||polling)return;
+    polling=true;
+    var refreshNeeded=false;
     try{
       final offers=await db.from('assignments').select('id,status').eq('driver_id',driver!['id']).eq('status','offered');
-      for(final item in offers){final id=item['id'].toString();if(seenAssignments.add(id)){const android=AndroidNotificationDetails('mission_alerts','مأموریت جدید',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'مأموریت جدید','یک مأموریت برای شما ثبت شد',const NotificationDetails(android:android));}}
+      for(final item in offers){final id=item['id'].toString();if(seenAssignments.add(id)){refreshNeeded=true;const android=AndroidNotificationDetails('mission_alerts','مأموریت جدید',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'مأموریت جدید','یک مأموریت برای شما ثبت شد',const NotificationDetails(android:android));}}
       final invites=await db.from('branch_support_request_drivers').select('id,status').eq('driver_id',driver!['id']).eq('status','accepted');
-      for(final item in invites){final id=item['id'].toString();if(seenInvites.add(id)){const android=AndroidNotificationDetails('support_invites','دعوت همکاری بین شعبه‌ای',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'دعوت همکاری از شعبه دیگر','یک شعبه برای همکاری از شما دعوت کرده است',const NotificationDetails(android:android));}}
+      for(final item in invites){final id=item['id'].toString();if(seenInvites.add(id)){refreshNeeded=true;const android=AndroidNotificationDetails('support_invites','دعوت همکاری بین شعبه‌ای',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(id.hashCode,'دعوت همکاری از شعبه دیگر','یک شعبه برای همکاری از شما دعوت کرده است',const NotificationDetails(android:android));}}
       final shopping=await db.from('shopping_missions').select('id,status,mission_code').eq('courier_id',driver!['user_id']).inFilter('status',['awaiting_fare','offered']);
-      for(final item in shopping){final key=item['id'].toString()+'-'+item['status'].toString();if(seenShopping.add(key)){const android=AndroidNotificationDetails('shopping_missions','سفر فروشگاهی',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(key.hashCode,item['status']=='offered'?'کرایه سفر فروشگاهی اعلام شد':'سفر فروشگاهی جدید',item['mission_code']?.toString()??'یک مأموریت فروشگاهی برای شما ثبت شده است',const NotificationDetails(android:android));}}
-    }catch(_){}
+      for(final item in shopping){final key=item['id'].toString()+'-'+item['status'].toString();if(seenShopping.add(key)){refreshNeeded=true;const android=AndroidNotificationDetails('shopping_missions','سفر فروشگاهی',importance:Importance.max,priority:Priority.high);await FlutterLocalNotificationsPlugin().show(key.hashCode,item['status']=='offered'?'کرایه سفر فروشگاهی اعلام شد':'سفر فروشگاهی جدید',item['mission_code']?.toString()??'یک مأموریت فروشگاهی برای شما ثبت شده است',const NotificationDetails(android:android));}}
+      if(refreshNeeded)await load();
+    }catch(_){
+    }finally{polling=false;}
   }
   await poll();
   missionPollTimer=Timer.periodic(const Duration(seconds:15),(_)=>poll());
@@ -458,7 +463,7 @@ Widget _accountPage(){
       ListTile(leading:const Icon(Icons.two_wheeler),title:const Text('وسیله نقلیه'),subtitle:Text(vehicle==null?'تعیین نشده':'${vehicle['label']??vehicleName(vehicle['vehicle_type'])} ${vehicle['plate_number']??''}')),
       ListTile(leading:const Icon(Icons.verified_user_outlined),title:const Text('وضعیت حساب'),subtitle:Text(driver?['is_active']==false?'غیرفعال':'فعال')),
     ])),
-    Card(child:ListTile(leading:const Icon(Icons.logout),title:const Text('خروج از حساب'),onTap:()=>db.auth.signOut())),
+    Card(child:ListTile(leading:const Icon(Icons.logout),title:const Text('خروج از حساب'),onTap:()async{if(shift){setState(()=>msg='برای حفظ ثبت موقعیت، ابتدا پایان شیفت را ثبت کنید.');return;}await db.auth.signOut();})),
   ]);
 }
 @override
@@ -480,7 +485,7 @@ Widget build(BuildContext c) {
 
 }
 
-Future<void> startTracking(String shift,String driver)async{final prefs=await SharedPreferences.getInstance();await prefs.setString('tracking_shift_id',shift);await prefs.setString('tracking_driver_id',driver);const ch=AndroidNotificationChannel('fleet_gps','ردیابی شیفت',description:'موقعیت‌یابی فقط در شیفت فعال',importance:Importance.low);await FlutterLocalNotificationsPlugin().resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ch);final svc=FlutterBackgroundService();await svc.configure(androidConfiguration:AndroidConfiguration(onStart:trackingEntry,autoStart:false,isForegroundMode:true,notificationChannelId:'fleet_gps',initialNotificationTitle:'شیفت فعال',initialNotificationContent:'ثبت موقعیت هنگام شیفت',foregroundServiceNotificationId:411),iosConfiguration:IosConfiguration());await svc.startService();svc.invoke('start',{'shift':shift,'driver':driver});}
+Future<void> startTracking(String shift,String driver)async{final prefs=await SharedPreferences.getInstance();final queued=prefs.getStringList('gps_queue')??<String>[];await prefs.setStringList('gps_queue',filterGpsQueueForShift(queued,shift));await prefs.setString('tracking_shift_id',shift);await prefs.setString('tracking_driver_id',driver);const ch=AndroidNotificationChannel('fleet_gps','ردیابی شیفت',description:'موقعیت‌یابی فقط در شیفت فعال',importance:Importance.low);await FlutterLocalNotificationsPlugin().resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(ch);final svc=FlutterBackgroundService();await svc.configure(androidConfiguration:AndroidConfiguration(onStart:trackingEntry,autoStart:false,isForegroundMode:true,notificationChannelId:'fleet_gps',initialNotificationTitle:'شیفت فعال',initialNotificationContent:'ثبت موقعیت هنگام شیفت',foregroundServiceNotificationId:411),iosConfiguration:IosConfiguration());await svc.startService();svc.invoke('start',{'shift':shift,'driver':driver});}
 @pragma('vm:entry-point')
 void trackingEntry(ServiceInstance svc) async {
   DartPluginRegistrant.ensureInitialized();
@@ -503,16 +508,23 @@ void trackingEntry(ServiceInstance svc) async {
     }
   });
 
-  svc.on('stop').listen((_) async {
+  var stopped=false;
+  Future<void> stopTracking()async{
+    if(stopped)return;
+    stopped=true;
     trackingTimer?.cancel();
     await prefs.remove('tracking_shift_id');
     await prefs.remove('tracking_driver_id');
-    client.close(force: true);
+    await prefs.remove('gps_queue');
+    client.close(force:true);
     svc.stopSelf();
+  }
+  svc.on('stop').listen((_) async {
+    await stopTracking();
   });
 
   Future<void> captureAndUpload() async {
-    if (uploading || shift == null || driver == null) return;
+    if (stopped || uploading || shift == null || driver == null) return;
     uploading = true;
     try {
       final position = await Geolocator.getCurrentPosition(
@@ -565,6 +577,13 @@ void trackingEntry(ServiceInstance svc) async {
           final response = await request.close().timeout(const Duration(seconds: 10));
           final responseBody = await utf8.decoder.bind(response).join();
           final payload = jsonDecode(responseBody);
+          if (response.statusCode == 401 || response.statusCode == 403) {
+            await stopTracking();
+            return;
+          }
+          if (response.statusCode >= 400 && response.statusCode < 500) {
+            continue;
+          }
           if (response.statusCode != 200 || payload is! Map || payload['ok'] != true) {
             remaining.addAll(pending.skip(index));
             break;
@@ -583,5 +602,5 @@ void trackingEntry(ServiceInstance svc) async {
   }
 
   await captureAndUpload();
-  trackingTimer = Timer.periodic(const Duration(seconds: 25), (_) => captureAndUpload());
+  if(!stopped)trackingTimer = Timer.periodic(const Duration(seconds: 25), (_) => captureAndUpload());
 }
