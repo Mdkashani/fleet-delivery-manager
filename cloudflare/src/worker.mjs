@@ -51,6 +51,21 @@ function bearer(request) {
   const value = request.headers.get("Authorization") || "";
   return value.startsWith("Bearer ") ? value.slice(7).trim() : "";
 }
+export function normalizeLoginCandidates(username){
+ const original=String(username||"").trim();
+ const ascii=original
+  .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776))
+  .replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632));
+ const digits=ascii.replace(/\D/g,"");
+ let local="";
+ if(digits.startsWith("0098"))local="0"+digits.slice(4);
+ else if(digits.startsWith("98"))local="0"+digits.slice(2);
+ else if(digits.startsWith("0"))local=digits;
+ else if(/^9\d{9}$/.test(digits))local="0"+digits;
+ if(!/^09\d{9}$/.test(local))local="";
+ const international=local?"+98"+local.slice(1):"";
+ return [...new Set([original,ascii,local,international].filter(Boolean))];
+}
 async function currentUser(request, env) {
   const token = bearer(request);
   if (!token) return null;
@@ -110,10 +125,7 @@ export default {
         const attemptKey = await sha256(ip), now = new Date(), nowIso = now.toISOString();
         const attempt = await env.DB.prepare("SELECT window_started_at, attempts, blocked_until FROM login_attempts WHERE attempt_key=?").bind(attemptKey).first();
         if (attempt?.blocked_until && Date.parse(attempt.blocked_until) > now.getTime()) return json({error:"تلاش‌های ورود بیش از حد بوده است. ۱۵ دقیقه دیگر دوباره امتحان کنید."},429);
-        const digits = username.replace(/\D/g,"");
-        const localPhone = digits ? (digits.startsWith("98") ? "0"+digits.slice(2) : digits.startsWith("0") ? digits : "0"+digits) : "";
-        const internationalPhone = digits ? (digits.startsWith("98") ? "+"+digits : "+98"+(digits.startsWith("0") ? digits.slice(1) : digits)) : "";
-        const candidates = [...new Set([username,localPhone,internationalPhone].filter(Boolean))];
+        const candidates = normalizeLoginCandidates(username);
         const placeholders = candidates.map(()=>"?").join(",");
         const user = await env.DB.prepare(
           "SELECT id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active FROM users WHERE lower(username) IN ("+placeholders+") OR phone IN ("+placeholders+") LIMIT 1"
