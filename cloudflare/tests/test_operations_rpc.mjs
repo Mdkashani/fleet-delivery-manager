@@ -48,3 +48,35 @@ test("daily settlement accepts only explicitly approved route earnings", () => {
   assert.equal(isApprovedEarning(false), false);
   assert.equal(isApprovedEarning(null), false);
 });
+
+
+test("manual dispatch validates the selected branch and creates an assignment", async () => {
+  const branchBindings = [];
+  const DB = {
+    prepare(sql) {
+      let params = [];
+      return {
+        bind(...values) { params = values; if (sql.includes("FROM branches WHERE id=?")) branchBindings.push(values[0]); return this; },
+        async first() {
+          if (sql.includes("FROM branches WHERE id=?")) return params[0] === "main" ? { id: "main", dispatch_enabled: 1 } : null;
+          if (sql.includes("FROM drivers WHERE id=?")) return params[0] === "driver-1" ? { id: "driver-1", home_branch_id: "main", is_active: 1, operational_status: "present" } : null;
+          if (sql.includes("FROM shifts WHERE driver_id=?")) return { id: "shift-1" };
+          if (sql.includes("FROM vehicles WHERE id=?")) return { id: "vehicle-1" };
+          if (sql.includes("SELECT COUNT(*) AS n FROM orders")) return { n: 1 };
+          return null;
+        },
+        async run() { return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); }
+  };
+  const { executeRpc } = await import("../src/operations-rpc.mjs");
+  const assignmentId = await executeRpc(
+    { DB },
+    { id: "manager-1", role: "manager", branch_id: "main" },
+    "manager_create_manual_assignment",
+    { p_dispatch_branch_id: "main", p_driver_id: "driver-1", p_vehicle_id: "vehicle-1", p_order_ids: ["order-1"] }
+  );
+  assert.ok(assignmentId);
+  assert.ok(branchBindings.includes("main"));
+});
