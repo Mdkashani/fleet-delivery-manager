@@ -11,6 +11,8 @@ const String peykApiUrl = String.fromEnvironment(
   defaultValue: 'https://peyk-api-staging.mostafa-d-kashani.workers.dev',
 );
 
+bool isApprovedEarning(dynamic value) => value == true || value == 1 || value == '1';
+
 List<String> filterGpsQueueForShift(List<String> queue, String shiftId) {
   final filtered = <String>[];
   for (final raw in queue) {
