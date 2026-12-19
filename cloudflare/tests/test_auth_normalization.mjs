@@ -19,3 +19,7 @@ test("login preserves the exact full-name username", () => {
 test("full-name usernames remain exact and do not gain fabricated phone candidates", () => {
   assert.deepEqual(normalizeLoginCandidates("مسئول شعبه"), ["مسئول شعبه"]);
 });
+
+test("phone normalization tolerates surrounding whitespace", () => {
+  assert.ok(normalizeLoginCandidates(" ۰۹۱۲۱۲۳۴۵۶۷ ").includes("09121234567"));
+});
