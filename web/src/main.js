@@ -1,7 +1,6 @@
 import { createCloudflareClient } from './cloudflare-client.js';
-import './style.css';
 
-const env = import.meta.env;
+const env = import.meta.env || {};
 const cloudflareApiUrl = env.VITE_CLOUDFLARE_API_URL || 'https://peyk-api-staging.mostafa-d-kashani.workers.dev';
 const db = createCloudflareClient(cloudflareApiUrl);
 
