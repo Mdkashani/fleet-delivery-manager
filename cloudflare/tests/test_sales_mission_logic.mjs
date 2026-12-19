@@ -47,3 +47,12 @@ test('fare request and completion retries are idempotent', () => {
   assert.equal(transitionMission({ action: 'request_fare', status: 'fare_requested', role: 'courier' }).idempotent, true);
   assert.equal(transitionMission({ action: 'complete', status: 'completed', role: 'courier' }).idempotent, true);
 });
+
+
+test('a courier cannot accept or start a shopping mission while another assignment or mission is active', async () => {
+  const { canCourierTakeShoppingMission } = await import('../src/sales-missions.mjs');
+  assert.equal(canCourierTakeShoppingMission({}), true);
+  assert.equal(canCourierTakeShoppingMission({ hasActiveAssignment: true }), false);
+  assert.equal(canCourierTakeShoppingMission({ hasOtherActiveMission: true }), false);
+  assert.equal(canCourierTakeShoppingMission({ hasActiveAssignment: true, hasOtherActiveMission: true }), false);
+});
