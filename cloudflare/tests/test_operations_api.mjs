@@ -56,3 +56,14 @@ test("unknown tables, columns and operators are rejected", () => {
   assert.throws(() => buildSelectQuery({ table: "drivers", select: "password_hash", filters: [], order: [], limit: 10, user: { role: "admin", access_scope: "global" } }));
   assert.throws(() => buildSelectQuery({ table: "drivers", select: "id", filters: [{ column: "id", op: "raw", value: "1=1" }], order: [], limit: 10, user: { role: "admin", access_scope: "global" } }));
 });
+
+
+test("branch manager scoped queries bind exactly the required branch parameters", () => {
+  const result = buildSelectQuery({
+    table: "branches",
+    select: "id,name",
+    user: { id: "manager-1", role: "manager", branch_id: "main" }
+  });
+  assert.equal((result.sql.match(/\\?/g) || []).length, result.params.length);
+  assert.deepEqual(result.params, ["main", "main", "main", "main"]);
+});
