@@ -59,6 +59,7 @@ test("manual dispatch validates the selected branch and creates an assignment", 
         bind(...values) { params = values; if (sql.includes("FROM branches WHERE id=?")) branchBindings.push(values[0]); return this; },
         async first() {
           if (sql.includes("FROM branches WHERE id=?")) return params[0] === "main" ? { id: "main", dispatch_enabled: 1 } : null;
+          if (sql.includes("FROM shopping_missions")) return null;
           if (sql.includes("FROM drivers WHERE id=?")) return params[0] === "driver-1" ? { id: "driver-1", home_branch_id: "main", is_active: 1, operational_status: "present" } : null;
           if (sql.includes("FROM shifts WHERE driver_id=?")) return { id: "shift-1" };
           if (sql.includes("FROM vehicles WHERE id=?")) return { id: "vehicle-1" };
