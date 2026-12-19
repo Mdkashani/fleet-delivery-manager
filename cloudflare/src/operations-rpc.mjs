@@ -71,7 +71,8 @@ async function createCourierAccount(db,u,p){
  if(duplicate)fail("برای این شماره موبایل قبلاً حساب ساخته شده است.");
  const driverDuplicate=await one(db,"SELECT id,user_id FROM drivers WHERE phone=? LIMIT 1",phone);
  if(driverDuplicate?.user_id)fail("برای این شماره موبایل حساب پیک قبلاً ساخته شده است.");
- const userId=id(),driverId=id(),timestamp=nowIso();
+ const userId=id(),newDriverId=id(),timestamp=nowIso();
+ const driverId=driverDuplicate?.id||newDriverId;
  const hashed=await hashInitialPassword(phone);
  await batch(db,[
   ["INSERT INTO users (id,username,display_name,phone,password_hash,password_salt,password_iterations,role,access_scope,branch_id,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'courier','branch',?,1,?,?)",userId,phone,fullName,phone,hashed.password_hash,hashed.password_salt,hashed.password_iterations,branchId,timestamp,timestamp],
