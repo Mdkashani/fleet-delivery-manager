@@ -80,7 +80,7 @@ test("all branch-manager scoped table queries have matching SQL bindings", () =>
   ];
   const user = { id: "manager-1", role: "manager", branch_id: "main" };
   for (const table of tables) {
-    const query = buildSelectQuery({ table, select: "id", user });
+    const query = buildSelectQuery({ table, select: "*", user });
     assert.equal((query.sql.match(/\?/g) || []).length, query.params.length, table);
   }
 });
