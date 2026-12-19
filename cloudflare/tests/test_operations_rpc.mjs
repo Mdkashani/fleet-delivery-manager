@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidSettlementDate } from "../src/operations-rpc.mjs";
+import { isValidSettlementDate, isApprovedEarning } from "../src/operations-rpc.mjs";
 
 test("settlement date accepts valid ISO calendar dates", () => {
   assert.equal(isValidSettlementDate("2026-12-19"), true);
@@ -38,4 +38,13 @@ test("a courier cannot end a shift while a shopping mission remains open", async
     /سفرهای فروشگاهی باز/
   );
   assert.equal(batches, 0);
+});
+
+test("daily settlement accepts only explicitly approved route earnings", () => {
+  assert.equal(isApprovedEarning(1), true);
+  assert.equal(isApprovedEarning(true), true);
+  assert.equal(isApprovedEarning("1"), true);
+  assert.equal(isApprovedEarning(0), false);
+  assert.equal(isApprovedEarning(false), false);
+  assert.equal(isApprovedEarning(null), false);
 });
