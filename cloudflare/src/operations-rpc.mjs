@@ -87,8 +87,8 @@ async function requireCourier(u){if(!u||u.role!=="courier"||!u.driver_id)fail("�
 async function driverRow(db,u){await requireCourier(u);const d=await one(db,"SELECT * FROM drivers WHERE id=? AND user_id=? AND is_active=1 LIMIT 1",u.driver_id,u.id);if(!d)fail("پرونده فعال پیک پیدا نشد.");return d;}
 async function audit(db,u,d,a,t,data={},lat=null,lng=null){return run(db,"INSERT INTO audit_events (id,actor_id,driver_id,assignment_id,event_type,event_data_json,lat,lng,occurred_at) VALUES (?,?,?,?,?,?,?,?,?)",id(),u?.id||null,d||null,a||null,t,JSON.stringify(data),lat,lng,nowIso());}
 async function syncDriverStatus(db,d){
- const sql="UPDATE drivers SET operational_status=CASE WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status='returning') THEN 'returning' WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status IN ('accepted','in_progress')) THEN 'delivering' WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status='offered') THEN 'assigned' WHEN EXISTS(SELECT 1 FROM shifts WHERE driver_id=? AND status='active') THEN 'available' ELSE 'offline' END WHERE id=?";
- await run(db,sql,d,d,d,d,d);
+ const sql="UPDATE drivers SET operational_status=CASE WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status='returning') THEN 'returning' WHEN EXISTS(SELECT 1 FROM shopping_missions m JOIN drivers x ON x.user_id=m.courier_id WHERE x.id=? AND m.status='in_progress') THEN 'delivering' WHEN EXISTS(SELECT 1 FROM shopping_missions m JOIN drivers x ON x.user_id=m.courier_id WHERE x.id=? AND m.status='accepted') THEN 'assigned' WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status IN ('accepted','in_progress')) THEN 'delivering' WHEN EXISTS(SELECT 1 FROM assignments WHERE driver_id=? AND status='offered') THEN 'assigned' WHEN EXISTS(SELECT 1 FROM shifts WHERE driver_id=? AND status='active') THEN 'available' ELSE 'offline' END WHERE id=?";
+ await run(db,sql,d,d,d,d,d,d,d);
 }
 const rad=x=>x*Math.PI/180;
 function distanceMeters(a,b,c,d){const x=rad(c-a),y=rad(d-b),z=Math.sin(x/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(y/2)**2;return 6371000*2*Math.asin(Math.sqrt(z));}
@@ -198,7 +198,7 @@ async function dispatchCandidates(db,u,p){
  if(!await canManageBranch(db,u,branchId))fail("مدیر شعبه مسئول سفارش نیست.");
  const branch=await one(db,"SELECT id,name FROM branches WHERE id=? AND is_active=1 AND dispatch_enabled=1",branchId);
  if(!branch)fail("اعزام این شعبه غیرفعال است.");
- return await all(db,"SELECT d.id AS driver_id,d.full_name AS driver_name,d.phone,d.home_branch_id,b.name AS branch_name,1 AS is_home_branch,d.dispatch_rank,d.last_dispatch_at,d.operational_status FROM drivers d JOIN branches b ON b.id=d.home_branch_id WHERE d.home_branch_id=? AND d.is_active=1 AND d.operational_status IN ('present','available') AND EXISTS(SELECT 1 FROM shifts s WHERE s.driver_id=d.id AND s.status='active' AND s.branch_id=?) ORDER BY d.dispatch_rank ASC,d.last_dispatch_at ASC,d.full_name ASC",branchId,branchId);
+ return await all(db,"SELECT d.id AS driver_id,d.full_name AS driver_name,d.phone,d.home_branch_id,b.name AS branch_name,1 AS is_home_branch,d.dispatch_rank,d.last_dispatch_at,d.operational_status FROM drivers d JOIN branches b ON b.id=d.home_branch_id WHERE d.home_branch_id=? AND d.is_active=1 AND d.operational_status IN ('present','available') AND EXISTS(SELECT 1 FROM shifts s WHERE s.driver_id=d.id AND s.status='active' AND s.branch_id=?) AND NOT EXISTS(SELECT 1 FROM shopping_missions m WHERE m.courier_id=d.user_id AND m.status IN ('accepted','in_progress')) ORDER BY d.dispatch_rank ASC,d.last_dispatch_at ASC,d.full_name ASC",branchId,branchId);
 }
 async function createManualAssignment(db,u,p){
  await requireManager(u);const branch=String(p.p_dispatch_branch_id||""),driver=String(p.p_driver_id||""),vehicle=String(p.p_vehicle_id||"");
@@ -208,6 +208,7 @@ async function createManualAssignment(db,u,p){
  const branchConfig=await one(db,"SELECT id,dispatch_enabled FROM branches WHERE id=?",branch);if(!branchConfig||branchConfig.dispatch_enabled!==1)fail("اعزام در این شعبه غیرفعال است.");
  const d=await one(db,"SELECT id,home_branch_id,is_active,operational_status FROM drivers WHERE id=?",driver);
  if(!d||d.is_active!==1||!["present","available"].includes(d.operational_status))fail("پیک باید فعال، حاضر و آزاد باشد.");
+ if(await one(db,"SELECT id FROM shopping_missions WHERE courier_id=(SELECT user_id FROM drivers WHERE id=?) AND status IN ('accepted','in_progress') LIMIT 1",driver))fail("پیک در حال اجرای سفر فروشگاهی است و امکان تخصیص مأموریت عادی ندارد.");
  const shift=await one(db,"SELECT id FROM shifts WHERE driver_id=? AND status='active' ORDER BY started_at DESC LIMIT 1",driver);
  if(!shift)fail("پیک باید شیفت فعال داشته باشد.");
  if(!await one(db,"SELECT id FROM vehicles WHERE id=? AND driver_id=? AND is_active=1",vehicle,driver))fail("وسیله فعال باید متعلق به همین پیک باشد.");
@@ -351,7 +352,14 @@ export async function executeRpc(env,user,name,p={}){
  case "manager_invite_support_drivers":return inviteSupportDrivers(db,user,p);
  case "manager_cancel_support_invitation":return cancelSupportInvitation(db,user,p);
  case "manager_closeout_day":return closeoutDay(db,user,p);
- default:return executeShoppingMissionRpc(env,user,name,p);
+ default:{
+  const result=await executeShoppingMissionRpc(env,user,name,p);
+  let courierUserId=user?.role==="courier"?user.id:null;
+  if(name==="manager_create_shopping_mission")courierUserId=String(p.p_courier_id||"");
+  else if(!courierUserId&&p.p_mission_id){const mission=await one(db,"SELECT courier_id FROM shopping_missions WHERE id=?",String(p.p_mission_id));courierUserId=mission?.courier_id||null;}
+  if(courierUserId){const driver=await one(db,"SELECT id FROM drivers WHERE user_id=? AND is_active=1",courierUserId);if(driver)await syncDriverStatus(db,driver.id);}
+  return result;
+ }
  }
 }
 export async function handleRpc(request,env,user){
