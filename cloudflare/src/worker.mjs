@@ -123,7 +123,7 @@ export default {
         if (!username || !password || username.length > 100 || password.length > 128) return json({error:"شناسه یا رمز عبور نامعتبر است."},400);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const candidates = normalizeLoginCandidates(username);
-        const canonicalUser = candidates.find(value => /^09\\d{9}$/.test(value)) || candidates[1] || candidates[0];
+        const canonicalUser = candidates.find(value => value.length === 11 && value.startsWith("09")) || candidates[1] || candidates[0];
         const attemptKey = await sha256(ip+"|"+canonicalUser.toLowerCase()), now = new Date(), nowIso = now.toISOString();
         const attempt = await env.DB.prepare("SELECT window_started_at, attempts, blocked_until FROM login_attempts WHERE attempt_key=?").bind(attemptKey).first();
         if (attempt?.blocked_until && Date.parse(attempt.blocked_until) > now.getTime()) return json({error:"تلاش‌های ورود بیش از حد بوده است. ۱۵ دقیقه دیگر دوباره امتحان کنید."},429);
