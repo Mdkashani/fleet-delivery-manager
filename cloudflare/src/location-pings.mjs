@@ -1,6 +1,6 @@
 const isoDate = value => typeof value === 'string'
   && value.length <= 40
-  && /(?:Z|[+-]\\d{2}:\\d{2})$/i.test(value)
+  && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
   && Number.isFinite(Date.parse(value));
 
 export function validateLocationPing(input) {
