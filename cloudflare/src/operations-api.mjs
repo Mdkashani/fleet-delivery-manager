@@ -305,7 +305,7 @@ async function hydrateRows(db, table, rows, parsed, user, depth = 0) {
   return rows;
 }
 
-async function validateWriteScope(db, table, action, values, user) {
+export async function validateWriteScope(db, table, action, values, user, filters = []) {
   if (isGlobal(user)) return;
   if (user.role !== "manager" || !user.branch_id) throw new Error("فقط مدیر مجاز به تغییر این داده است.");
   const branch = user.branch_id;
@@ -314,7 +314,16 @@ async function validateWriteScope(db, table, action, values, user) {
   if (table === "branch_manager_members") throw new Error("مدیریت مسئولان شعب فقط در اختیار مدیر کل است.");
   if (table === "orders" && values.serving_branch_id && values.serving_branch_id !== branch) throw new Error("سفارش خارج از شعبه مجاز است.");
   if (table === "branches" && values.id && values.id !== branch) throw new Error("مدیر شعبه فقط به تنظیمات شعبه خود دسترسی دارد.");
-  if (table === "branch_manager_members" && values.branch_id !== branch) throw new Error("تعیین مدیر برای شعبه دیگر مجاز نیست.");
+  if (table === "drivers" && ["user_id","operational_status","last_dispatch_at","created_at"].some(key => Object.prototype.hasOwnProperty.call(values,key))) throw new Error("اتصال حساب و وضعیت عملیاتی پیک فقط از مسیرهای مجاز سامانه تغییر می‌کند.");
+  if (table === "drivers" && action === "update" && [false,0,"false","0"].includes(values.is_active)) {
+    const idFilter = filters.find(filter => filter.column === "id" && filter.op === "eq");
+    if (!idFilter) throw new Error("برای غیرفعال‌سازی پیک باید شناسه دقیق پرونده مشخص باشد.");
+    const driverId = String(idFilter.value);
+    const activeShift = await db.prepare("SELECT id FROM shifts WHERE driver_id=? AND status='active' LIMIT 1").bind(driverId).first();
+    const activeAssignment = await db.prepare("SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1").bind(driverId).first();
+    const activeMission = await db.prepare("SELECT id FROM shopping_missions WHERE courier_id=(SELECT user_id FROM drivers WHERE id=?) AND status IN ('accepted','in_progress') LIMIT 1").bind(driverId).first();
+    if (activeShift || activeAssignment || activeMission) throw new Error("پیک دارای شیفت یا مأموریت فعال است و فعلاً نمی‌توان حساب او را غیرفعال کرد.");
+  }
   if (values.driver_id) {
     const driver = await db.prepare("SELECT home_branch_id FROM drivers WHERE id=?").bind(values.driver_id).first();
     const support = await db.prepare("SELECT 1 AS ok FROM branch_support_request_drivers i JOIN branch_support_requests r ON r.id=i.request_id WHERE i.driver_id=? AND i.status IN ('accepted','assigned') AND (r.source_branch_id=? OR r.target_branch_id=?) LIMIT 1").bind(values.driver_id,branch,branch).first();
@@ -345,7 +354,7 @@ export async function handleDataApi(request, env, user, path) {
     if (path === "/db/mutate") {
       const table = String(body.table || "");
       const action = String(body.action || "");
-      await validateWriteScope(env.DB, table, action, body.values || {}, user);
+      await validateWriteScope(env.DB, table, action, body.values || {}, user, body.filters || []);
       const built = buildMutationQuery({ table, action, values: body.values, filters: body.filters || [], user });
       const result = await env.DB.prepare(built.sql).bind(...built.params).all();
       return Response.json({ data: result.results?.[0] || null, error: null });
