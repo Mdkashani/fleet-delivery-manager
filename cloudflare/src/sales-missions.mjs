@@ -5,6 +5,10 @@ export const MISSION_STATUSES = Object.freeze([
 
 const MANAGER_ROLES = new Set(['admin', 'manager']);
 
+export function canCourierTakeShoppingMission({hasActiveAssignment=false,hasOtherActiveMission=false}={}) {
+  return !hasActiveAssignment && !hasOtherActiveMission;
+}
+
 export function validateMissionDraft(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { ok: false, error: 'بدنه درخواست نامعتبر است.' };
