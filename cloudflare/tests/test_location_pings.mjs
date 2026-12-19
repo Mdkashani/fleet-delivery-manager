@@ -46,3 +46,10 @@ test('admin can read all branches; manager is restricted to their own branch', (
   assert.equal(canReadLocations({ id: 'm1', role: 'manager', branch_id: 'branch-1' }, 'branch-2'), false);
   assert.equal(canReadLocations({ id: 'c1', role: 'courier' }, 'branch-1'), false);
 });
+
+
+test('accepts ISO timestamps with explicit numeric timezone offsets', () => {
+  const result = validateLocationPing({ ...validPing(), recorded_at: '2026-12-17T07:30:00.000+03:30' });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.recordedAt, '2026-12-17T04:00:00.000Z');
+});
