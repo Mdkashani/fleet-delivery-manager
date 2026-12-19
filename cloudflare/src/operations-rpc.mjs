@@ -118,7 +118,7 @@ async function finishShift(db,u,p){
  if((lat===null)!==(lng===null)||(lat!==null&&(!Number.isFinite(lat)||lat < -90||lat>90||!Number.isFinite(lng)||lng < -180||lng>180)))fail("مختصات پایان شیفت معتبر نیست.");
  if(!await one(db,"SELECT id FROM shifts WHERE id=? AND driver_id=? AND courier_id=? AND status='active'",sid,d.id,u.id))fail("شیفت فعال متعلق به این پیک پیدا نشد.");
  if(await one(db,"SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1",d.id))fail("تا تعیین تکلیف مأموریت‌های باز امکان پایان شیفت وجود ندارد.");
- if(await one(db,"SELECT id FROM shopping_missions WHERE courier_id=? AND status IN ('awaiting_fare','fare_requested','offered','accepted','in_progress') LIMIT 1",u.id))fail("ابتدا باید سفرهای فروشگاهی باز را تعیین تکلیف کنید.");
+ if(await one(db,"SELECT id FROM shopping_missions WHERE courier_id=? AND status IN ('offered','accepted','in_progress') LIMIT 1",u.id))fail("ابتدا باید سفرهای فروشگاهی باز را تعیین تکلیف کنید.");
  const ts=nowIso(),r=await batch(db,[
  ["UPDATE shifts SET status='ended',ended_at=?,checkout_lat=?,checkout_lng=?,end_latitude=?,end_longitude=? WHERE id=? AND driver_id=? AND status='active'",ts,lat,lng,lat,lng,sid,d.id],
  ["UPDATE drivers SET operational_status='offline' WHERE id=?",d.id],
