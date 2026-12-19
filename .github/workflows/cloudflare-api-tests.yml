@@ -89,17 +89,24 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const base = 'https://peyk-admin-staging.mostafa-d-kashani.workers.dev';
-          const health = await fetch(base + '/health');
-          if (!health.ok) throw new Error('Admin Worker health check failed: ' + health.status);
+          async function getReady(path) {
+            let lastStatus = 0;
+            for (let attempt = 0; attempt < 12; attempt++) {
+              const response = await fetch(base + path);
+              lastStatus = response.status;
+              if (response.ok) return response;
+              await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+            throw new Error('Admin Worker route did not become ready; last status: ' + lastStatus);
+          }
+          const health = await getReady('/health');
           const healthBody = await health.json();
           if (healthBody.ok !== true) throw new Error('Admin Worker health payload is not healthy');
-          const home = await fetch(base + '/');
-          if (!home.ok) throw new Error('Admin home page failed: ' + home.status);
+          const home = await getReady('/');
           const html = await home.text();
           if (!html.includes('/src/main.js') || !html.includes('/src/style.css')) throw new Error('Admin HTML entry assets are missing');
           for (const path of ['/src/main.js','/src/cloudflare-client.js','/src/style.css','/fleet-mark.svg']) {
-            const response = await fetch(base + path);
-            if (!response.ok) throw new Error(path + ' failed: ' + response.status);
+            await getReady(path);
           }
           console.log('Staging admin Worker and all required static assets passed.');
           NODE
