@@ -64,6 +64,6 @@ test("branch manager scoped queries bind exactly the required branch parameters"
     select: "id,name",
     user: { id: "manager-1", role: "manager", branch_id: "main" }
   });
-  assert.equal((result.sql.match(/\\?/g) || []).length, result.params.length);
+  assert.equal((result.sql.match(/\?/g) || []).length, result.params.length);
   assert.deepEqual(result.params, ["main", "main", "main", "main"]);
 });
