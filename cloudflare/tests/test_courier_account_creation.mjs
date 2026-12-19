@@ -105,3 +105,13 @@ test("links an existing unlinked driver profile and audits the actual driver id"
  assert.ok(audit);
  assert.equal(audit.params[2],"driver-existing");
 });
+
+
+test("normalizes the 0098 international mobile prefix for courier credentials", async () => {
+ const DB=mockDb();
+ const result=await executeRpc({DB},{id:"manager-1",role:"manager",branch_id:"branch-1"},"manager_create_courier_account",{
+  full_name:"پیک آزمایشی",phone:"00989121234567",branch_id:"branch-1"
+ });
+ assert.equal(result.username,"09121234567");
+ assert.equal(result.initial_password,"09121234567");
+});
