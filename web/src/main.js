@@ -343,7 +343,8 @@ async function saveShoppingMission(event){
 }
 async function setShoppingMissionFare(missionId){
  const raw=prompt('کرایه توافق‌شده را به تومان وارد کنید:');if(raw===null)return;
- const fare=Number(raw.replace(/[,،\s]/g,''));if(!Number.isSafeInteger(fare)||fare<=0)return notice('کرایه باید عدد صحیح و بیشتر از صفر باشد.','error');
+ const normalized=raw.replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-1776)).replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632));
+ const fare=Number(normalized.replace(/[,،\s]/g,''));if(!Number.isSafeInteger(fare)||fare<=0)return notice('کرایه باید عدد صحیح و بیشتر از صفر باشد.','error');
  const result=await db.rpc('manager_set_shopping_mission_fare',{p_mission_id:missionId,p_fare_toman:fare});
  if(result.error)return notice(result.error.message,'error');notice('کرایه مأموریت ثبت شد.');await load();
 }
@@ -627,7 +628,7 @@ function newCourierAccount(){
  const branches=state.branches.filter(b=>b.is_active);
  const defaultBranch=branches.find(b=>b.id===state.activeBranchId)||branches[0];
  const fields=field("نام و نام خانوادگی پیک","full_name","","text",true,'maxlength="100"')+
-  field("شماره موبایل پیک","phone","","tel",true,'inputmode="numeric" placeholder="09123456789" pattern="09[0-9]{9}"')+
+  field("شماره موبایل پیک","phone","","tel",true,'inputmode="tel" placeholder="09123456789 یا +989123456789"')+
   field("کد پرسنلی (اختیاری)","employee_code","","text",false,'maxlength="40"')+
   selectField("شعبه اصلی پیک","branch_id",branches.map(b=>[b.id,b.name]),defaultBranch?.id||"");
  modal("ایجاد حساب پیک جدید",'<form id="courier-account-form" class="edit-form">'+
