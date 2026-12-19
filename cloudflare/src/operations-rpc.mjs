@@ -111,6 +111,7 @@ async function startShift(db,u,p){
  ["INSERT INTO audit_events (id,actor_id,driver_id,event_type,event_data_json,lat,lng,occurred_at) VALUES (?,?,?,?,?,?,?,?)",id(),u.id,d.id,"shift_started",JSON.stringify({shift_id:sid,vehicle_id:vehicle,branch_id:branchId}),lat,lng,ts]
  ]);
  if(r[0]?.meta?.changes!==1)fail("ثبت شیفت انجام نشد.");
+ await syncDriverStatus(db,d.id);
  return sid;
 }
 async function finishShift(db,u,p){
