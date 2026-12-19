@@ -3,12 +3,28 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String peykApiUrl = String.fromEnvironment(
   'CLOUDFLARE_API_URL',
   defaultValue: 'https://peyk-api-staging.mostafa-d-kashani.workers.dev',
 );
+
+List<String> filterGpsQueueForShift(List<String> queue, String shiftId) {
+  final filtered = <String>[];
+  for (final raw in queue) {
+    try {
+      final item = jsonDecode(raw);
+      if (item is Map && item['shift_id']?.toString() == shiftId) {
+        filtered.add(raw);
+      }
+    } catch (_) {
+      // Invalid persisted entries are discarded rather than blocking new GPS.
+    }
+  }
+  return filtered;
+}
 
 class PeykSession {
   const PeykSession(this.accessToken);
@@ -75,6 +91,9 @@ class PeykAuth {
   }
 
   Future<void> signOut() async {
+    try {
+      FlutterBackgroundService().invoke('stop');
+    } catch (_) {}
     final token = currentSession?.accessToken;
     if (token != null && token.isNotEmpty) {
       try {
@@ -84,6 +103,9 @@ class PeykAuth {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('peyk_access_token');
     await prefs.remove('peyk_session_user');
+    await prefs.remove('tracking_shift_id');
+    await prefs.remove('tracking_driver_id');
+    await prefs.remove('gps_queue');
     currentSession = null;
     currentUser = null;
     signedIn.value = false;
