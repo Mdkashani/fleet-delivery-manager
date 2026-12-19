@@ -1,4 +1,10 @@
 const nowIso=()=>new Date().toISOString();
+export function isValidSettlementDate(value){
+ if(typeof value!=="string"||! /^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const parsed=new Date(value+"T00:00:00.000Z");
+ return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+
 const id=()=>crypto.randomUUID();
 const fail=message=>{throw new Error(message);};
 const one=(db,sql,...p)=>db.prepare(sql).bind(...p).first();
@@ -111,6 +117,7 @@ async function finishShift(db,u,p){
  if((lat===null)!==(lng===null)||(lat!==null&&(!Number.isFinite(lat)||lat < -90||lat>90||!Number.isFinite(lng)||lng < -180||lng>180)))fail("مختصات پایان شیفت معتبر نیست.");
  if(!await one(db,"SELECT id FROM shifts WHERE id=? AND driver_id=? AND courier_id=? AND status='active'",sid,d.id,u.id))fail("شیفت فعال متعلق به این پیک پیدا نشد.");
  if(await one(db,"SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1",d.id))fail("تا تعیین تکلیف مأموریت‌های باز امکان پایان شیفت وجود ندارد.");
+ if(await one(db,"SELECT id FROM shopping_missions WHERE courier_id=? AND status IN ('awaiting_fare','fare_requested','offered','accepted','in_progress') LIMIT 1",u.id))fail("ابتدا باید سفرهای فروشگاهی باز را تعیین تکلیف کنید.");
  const ts=nowIso(),r=await batch(db,[
  ["UPDATE shifts SET status='ended',ended_at=?,checkout_lat=?,checkout_lng=?,end_latitude=?,end_longitude=? WHERE id=? AND driver_id=? AND status='active'",ts,lat,lng,lat,lng,sid,d.id],
  ["UPDATE drivers SET operational_status='offline' WHERE id=?",d.id],
@@ -292,7 +299,7 @@ async function cancelSupportInvitation(db,u,p){
 async function closeoutDay(db,u,p){
  await requireManager(u);
  const date=String(p.p_date||new Date(Date.now()+210*60000).toISOString().slice(0,10));
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))fail("تاریخ تسویه معتبر نیست.");
+ if(!isValidSettlementDate(date))fail("تاریخ تسویه معتبر نیست.");
  const assignments=await all(db,"SELECT a.id,a.driver_id,a.dispatch_branch_id,a.vehicle_id,COALESCE(e.final_amount_toman,0) fare,COALESCE(e.tip_toman,0) tip,v.vehicle_type,COUNT(st.id) stop_count,COALESCE(SUM(o.package_count),0) package_count,GROUP_CONCAT(c.full_name,'، ') customer_names FROM assignments a LEFT JOIN route_earnings e ON e.assignment_id=a.id LEFT JOIN vehicles v ON v.id=a.vehicle_id LEFT JOIN assignment_stops st ON st.assignment_id=a.id LEFT JOIN orders o ON o.id=st.order_id LEFT JOIN customers c ON c.id=o.customer_id WHERE a.status='completed' AND date(datetime(a.completed_at,'+3 hours','+30 minutes'))=? GROUP BY a.id",date);
  const missions=await all(db,"SELECT m.id,m.branch_id,m.courier_id,m.mission_code,m.destination,m.fare_toman,d.id AS driver_id FROM shopping_missions m JOIN drivers d ON d.user_id=m.courier_id WHERE m.status='completed' AND date(datetime(m.completed_at,'+3 hours','+30 minutes'))=?",date);
  const grouped=new Map();
