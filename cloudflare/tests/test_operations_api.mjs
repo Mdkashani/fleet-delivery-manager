@@ -67,3 +67,20 @@ test("branch manager scoped queries bind exactly the required branch parameters"
   assert.equal((result.sql.match(/\?/g) || []).length, result.params.length);
   assert.deepEqual(result.params, ["main", "main", "main", "main"]);
 });
+
+
+test("all branch-manager scoped table queries have matching SQL bindings", () => {
+  const tables = [
+    "profiles", "drivers", "branches", "vehicles", "shifts", "customers", "orders",
+    "assignments", "assignment_stops", "location_pings", "driver_route_rates",
+    "route_earnings", "route_alerts", "audit_events", "branch_manager_members",
+    "branch_support_requests", "branch_support_request_drivers", "daily_settlements",
+    "daily_settlement_summary", "daily_settlement_mission_items", "daily_settlement_items",
+    "shopping_missions", "shopping_mission_events", "ledger_entries"
+  ];
+  const user = { id: "manager-1", role: "manager", branch_id: "main" };
+  for (const table of tables) {
+    const query = buildSelectQuery({ table, select: "id", user });
+    assert.equal((query.sql.match(/\?/g) || []).length, query.params.length, table);
+  }
+});
