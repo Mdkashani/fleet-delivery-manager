@@ -1,4 +1,4 @@
-import { validateMissionDraft, validateFare, transitionMission } from "./sales-missions.mjs";
+import { validateMissionDraft, validateFare, transitionMission, canCourierTakeShoppingMission } from "./sales-missions.mjs";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -88,6 +88,12 @@ async function respondMission(db,user,p) {
   const mission=await ownedMission(db,user,String(p.p_mission_id||""));
   const accept=p.p_accept===true;
   const transition=transitionMission({action:"respond",status:mission.status,role:user.role,accept});
+  if(accept){
+    const driver=await one(db,"SELECT id FROM drivers WHERE user_id=? AND is_active=1",user.id);
+    const activeAssignment=driver?await one(db,"SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1",driver.id):null;
+    const otherMission=await one(db,"SELECT id FROM shopping_missions WHERE courier_id=? AND id<>? AND status IN ('accepted','in_progress') LIMIT 1",user.id,mission.id);
+    if(!canCourierTakeShoppingMission({hasActiveAssignment:!!activeAssignment,hasOtherActiveMission:!!otherMission}))throw new Error("تا تعیین تکلیف مأموریت فعال قبلی، پذیرش سفر فروشگاهی جدید مجاز نیست.");
+  }
   const timestamp=now();
   const rows=await batch(db,[
     ["UPDATE shopping_missions SET status=?,accepted_at=CASE WHEN ?='accepted' THEN ? ELSE accepted_at END,updated_at=? WHERE id=? AND courier_id=? AND status='offered'",
@@ -104,6 +110,9 @@ async function startMission(db,user,p) {
   const transition=transitionMission({action:"start",status:mission.status,role:user.role});
   const driver=await one(db,"SELECT id FROM drivers WHERE user_id=? AND is_active=1",user.id);
   if (!driver || !await one(db,"SELECT id FROM shifts WHERE driver_id=? AND status='active' LIMIT 1",driver.id)) throw new Error("برای شروع مأموریت باید شیفت فعال داشته باشید.");
+  const activeAssignment=await one(db,"SELECT id FROM assignments WHERE driver_id=? AND status IN ('offered','accepted','in_progress','returning') LIMIT 1",driver.id);
+  const otherMission=await one(db,"SELECT id FROM shopping_missions WHERE courier_id=? AND id<>? AND status IN ('accepted','in_progress') LIMIT 1",user.id,mission.id);
+  if(!canCourierTakeShoppingMission({hasActiveAssignment:!!activeAssignment,hasOtherActiveMission:!!otherMission}))throw new Error("برای شروع سفر فروشگاهی ابتدا مأموریت فعال قبلی را تعیین تکلیف کنید.");
   const timestamp=now();
   const rows=await batch(db,[
     ["UPDATE shopping_missions SET status=?,started_at=?,updated_at=? WHERE id=? AND courier_id=? AND status='accepted'",transition.nextStatus,timestamp,timestamp,mission.id,user.id],
