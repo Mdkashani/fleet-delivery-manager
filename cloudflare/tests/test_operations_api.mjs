@@ -95,3 +95,29 @@ test("branch managers cannot create branches or change manager memberships", () 
   assert.equal(canAccessTable(manager, "branch_manager_members", "upsert"), false);
   assert.equal(canAccessTable(admin, "branch_manager_members", "upsert"), true);
 });
+
+
+test("branch managers cannot relink courier accounts or overwrite operational status", async () => {
+  const manager = { id: "manager-1", role: "manager", branch_id: "main" };
+  await assert.rejects(() => validateWriteScope({}, "drivers", "update", { user_id: "other-user" }, manager), /اتصال حساب/);
+  await assert.rejects(() => validateWriteScope({}, "drivers", "update", { operational_status: "available" }, manager), /اتصال حساب/);
+});
+
+test("a courier with active work cannot be deactivated by a branch manager", async () => {
+  const manager = { id: "manager-1", role: "manager", branch_id: "main" };
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("FROM shifts")) return { id: "shift-1" };
+          return null;
+        }
+      };
+    }
+  };
+  await assert.rejects(
+    () => validateWriteScope(db, "drivers", "update", { is_active: false }, manager, [{ column: "id", op: "eq", value: "driver-1" }]),
+    /شیفت یا مأموریت فعال/
+  );
+});
