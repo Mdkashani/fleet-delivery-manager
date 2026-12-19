@@ -1,6 +1,6 @@
 # وضعیت اجرایی پروژه پیک
 
-آخرین بازبینی: ۱۹ دسامبر ۲۰۲۶  
+آخرین بازبینی: ۱۹ دسامبر ۲۰۲۶ — ممیزی پیش از آزمون شعبه  
 شاخه توسعه: `feat/cloudflare-full-migration`  
 `main` دست‌نخورده است و هیچ merge انجام نشده است.
 
@@ -17,7 +17,7 @@
 - [x] لغو مأموریت پیش از شروع فقط در اختیار مدیر شعبه اصلی پیک است.
 - [x] کدهای قدیمی، migrationهای PostgreSQL، پل موقت GPS و جدول‌های prototype خالی از شاخه فعال حذف شدند.
 - [x] تنظیمات Worker فقط D1 و secret bootstrap را دارد.
-- [x] Web build موفق شد.
+- [x] Web build موفق شد و پنل staging روی Worker مستقل `peyk-admin-staging` منتشر شد.\n- [x] پنل staging و مسیرهای HTML/JS/CSS/SVG در smoke test پس از انتشار بررسی شدند.
 - [x] نسخه فعلی Flutter: قالب‌بندی، flutter analyze، ساخت Release APK و انتشار فایل APK همگی موفق شدند.
 - [x] Smoke test staging برای health، bootstrap، DB، RPC، GPS و CORS در اجرای CI موفق شد.
 
@@ -26,8 +26,8 @@
 - Deployment ID فعلی: `ee3b29b09aff4d368fca61015608ed27` (نسخه `ba73990f3f999f526bbb6454cb8d7900b6061c19`)
 - Deployment قبلی: `9f0fec4a-5bb5-4062-ac58-0a0b74a7db44`
 - D1: `peyk-staging`
-- Web build: `50410738242` — success؛ Build و بررسی آسیب‌پذیری وابستگی‌ها موفق.
-- Cloudflare API tests پس از استقرار: `50410653112` — success؛ شامل syntax، health/bootstrap، رد درخواست‌های بدون احراز هویت، mission tests و D1 schema tests.
+- Web build جدید: `50480357541` — success.
+- Cloudflare API tests پس از آخرین deployment: `50480588656` — success؛ شامل Worker API smoke، Admin Worker smoke، RPC tests، mission logic و D1 schema.
 - تست‌های حساب‌سازی پیک و مسئول شعبه: `50409944380` و `50410184248` — success.
 - Android build نسخه UI جدید: `50410352075` — success؛ تمام مراحل از جمله Release APK و انتشار GitHub Release موفق شدند.\n- APK: `driver-apk-d32af0b` — `https://github.com/Mdkashani/fleet-delivery-manager/releases/download/driver-apk-d32af0b/app-release.apk`؛ حجم 53,365,006 بایت؛ SHA-256: `7986ea2024ddd1ff6fc545a33ed2acb6989e2ebc7a6581b976189788d1a2e711`.
 - APK قبلی: `driver-apk-6bad86f`؛ نسخه جدید و معتبر برای نصب `driver-apk-d32af0b` است.
@@ -44,11 +44,11 @@
 - [x] تغییرات احراز هویت و ساخت حساب‌ها روی Worker محیط staging مستقر شد؛ secret bootstrap و اتصال D1 پس از استقرار بررسی شدند.
 
 ## باقی‌مانده
-- [ ] ایجاد اولین حساب مدیر کل از فرم Bootstrap؛ کلید محرمانه باید توسط مالک حساب در فرم وارد شود.\n- [ ] اجرای authenticated integration با حساب واقعی مدیر، مسئول و پیک پس از ایجاد حساب‌ها.
+- [ ] ایجاد اولین حساب مدیر کل از فرم Bootstrap؛ کلید محرمانه باید توسط مالک حساب در فرم وارد شود.\n- [ ] ایجاد اولین حساب مدیر کل با واردکردن BOOTSTRAP_SECRET و اجرای authenticated integration مدیر/مسئول/پیک.
 - [ ] تست GPS روی گوشی واقعی، قفل صفحه و قطع/وصل اینترنت.
 - [ ] مشاهده نقطه GPS واقعی روی نقشه وب.
 - [ ] محدودکردن CORS staging به دامنه واقعی پیش از production.
-- [ ] انتشار پنل وب روی دامنه قابل دسترس و سپس انتشار production فقط پس از تأیید staging.
+- [x] انتشار پنل وب staging روی Worker مستقل انجام شد.\n- [ ] محدودکردن CORS staging و آماده‌سازی production فقط پس از تأیید کاربر.
 
 ## محدودیت حساب‌ها
 تعداد کاربران و شیفت‌های D1 staging در زمان مهاجرت صفر بود. حساب‌های جدید طبق سیاست بالا ایجاد می‌شوند. حساب‌های قبلی فقط پس از بررسی داده‌های موجود و تطبیق شماره موبایل/پرونده پیک فعال می‌شوند؛ رمزهای قدیمی منتقل نمی‌شوند.
@@ -57,3 +57,7 @@
 - تا پایان تست staging، production و `main` تغییر نمی‌کنند.
 - هیچ پلن پولی Cloudflare بدون تأیید کاربر فعال نمی‌شود.
 - نصب و تست فیزیکی APK هنوز انجام نشده است.
+
+
+## ممیزی پیش از آزمون شعبه
+جزئیات اشکالات کشف‌شده، اصلاحات و موانع باقیمانده در `docs/PRE_BRANCH_TEST_AUDIT.md` ثبت شده است. مخزن همچنان Public است و باید پیش از توزیع گسترده Private شود. آزمون فیزیکی گوشی و گردش کامل حساب‌ها هنوز انجام نشده است.
