@@ -81,3 +81,42 @@ test("manual dispatch validates the selected branch and creates an assignment", 
   assert.ok(assignmentId);
   assert.ok(branchBindings.includes("main"));
 });
+
+
+test("shopping mission creation synchronizes courier availability with active work", async () => {
+  const updates = [];
+  const DB = {
+    prepare(sql) {
+      let params = [];
+      return {
+        bind(...values) { params = values; return this; },
+        async first() {
+          if (sql.includes("FROM drivers WHERE user_id=? AND is_active=1")) {
+            return { id: "driver-1", home_branch_id: "main", is_active: 1 };
+          }
+          return null;
+        },
+        async run() { updates.push({ sql, params }); return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); }
+  };
+  const { executeRpc } = await import("../src/operations-rpc.mjs");
+  const missionId = await executeRpc(
+    { DB },
+    { id: "manager-1", role: "manager", branch_id: "main" },
+    "manager_create_shopping_mission",
+    {
+      p_courier_id: "courier-user",
+      p_branch_id: "main",
+      p_destination: "بازار تهران",
+      p_description: "خرید اقلام فروشگاه",
+      p_scheduled_at: "2026-12-20T08:00:00+03:30"
+    }
+  );
+  assert.ok(missionId);
+  const sync = updates.find(x => x.sql.includes("UPDATE drivers SET operational_status=CASE"));
+  assert.ok(sync);
+  assert.equal(sync.params.length, 7);
+  assert.match(sync.sql, /shopping_missions/);
+});
