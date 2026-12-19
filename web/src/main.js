@@ -485,16 +485,14 @@ async function saveRow(tableName,id,data) {
 }
 function editDriver(id) {
   const d=state.drivers.find(x=>x.id===id)||{};
-  const linked=new Set(state.drivers.filter(x=>x.id!==id&&x.user_id).map(x=>x.user_id));
-  const accounts=[['','بدون اتصال به حساب اپ'],...state.profiles.filter(p=>p.role==='driver'&&(p.is_active||p.id===d.user_id)&&(!linked.has(p.id)||p.id===d.user_id)).map(p=>[p.id,p.full_name+' · '+(p.phone||'بدون شماره')])];
   formModal(id?'ویرایش پرونده پیک':'ثبت پیک جدید',
     field('نام و نام خانوادگی','full_name',d.full_name||'', 'text',true)+field('شماره تماس','phone',d.phone||'','tel')+field('کد پرسنلی','employee_code',d.employee_code||'')+
-    selectField('حساب کاربری اپ پیک','user_id',accounts,d.user_id||'')+
+
     field('یادداشت داخلی','notes',d.notes||'')+
     selectField('شعبه اصلی پیک','home_branch_id',state.branches.map(b=>[b.id,b.name]),d.home_branch_id||'')+
-    selectField('وضعیت عملیاتی','operational_status',Object.entries(status).filter(([k])=>['offline','present','available','assigned','delivering','returning','gps_stale'].includes(k)).map(([k,v])=>[k,v]),d.operational_status||'offline')+
+
     selectField('وضعیت همکاری','is_active',[['true','فعال'],['false','غیرفعال']],String(d.is_active!==false))+field('اولویت نوبت','dispatch_rank',d.dispatch_rank??100,'number',false,'min="1" step="1"'),
-    f=>saveRow('drivers',id,{user_id:f.get('user_id')||null,full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,home_branch_id:f.get('home_branch_id')||null,operational_status:f.get('operational_status'),is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
+    f=>saveRow('drivers',id,{full_name:f.get('full_name').trim(),phone:f.get('phone').trim()||null,employee_code:f.get('employee_code').trim()||null,notes:f.get('notes').trim()||null,home_branch_id:f.get('home_branch_id')||null,is_active:f.get('is_active')==='true',dispatch_rank:Number(f.get('dispatch_rank')||100)}));
 }
 function editCustomer(id) {
   const c=state.customers.find(x=>x.id===id)||{};
