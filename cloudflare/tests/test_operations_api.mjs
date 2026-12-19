@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSelect, canAccessTable, buildSelectQuery } from "../src/operations-api.mjs";
+import { parseSelect, canAccessTable, buildSelectQuery, validateWriteScope } from "../src/operations-api.mjs";
 
 test("parses nested relation selections without losing nested fields", () => {
   assert.deepEqual(parseSelect("id,status,assignment_stops(id,orders(order_number,customers(full_name)))"), {
