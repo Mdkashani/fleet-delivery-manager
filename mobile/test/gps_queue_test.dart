@@ -19,9 +19,18 @@ void main() {
     final point = jsonEncode({'shift_id': 'old-shift'});
     expect(filterGpsQueueForShift([point], 'new-shift'), isEmpty);
   });
-}
 
   test('D1 integer approval flags count as approved earnings', () {
+    expect(isApprovedEarning(1), isTrue);
+    expect(isApprovedEarning(true), isTrue);
+    expect(isApprovedEarning('1'), isTrue);
+    expect(isApprovedEarning(0), isFalse);
+    expect(isApprovedEarning(false), isFalse);
+    expect(isApprovedEarning(null), isFalse);
+  });
+}
+
+
     expect(isApprovedEarning(1), isTrue);
     expect(isApprovedEarning(true), isTrue);
     expect(isApprovedEarning('1'), isTrue);
